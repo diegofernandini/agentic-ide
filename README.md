@@ -1,34 +1,92 @@
 # Agentic IDE
 
-A minimal VS Code-like IDE with an agentic chat panel powered by Ollama.
+Agentic IDE is a desktop development environment that combines a VS Code-style workspace with local AI models, tool execution, and agent interoperability. It is built with Electron, React, and TypeScript, and uses Ollama for local inference.
+
+## Features
+
+- **Code workspace:** open a project folder, browse and edit files with Monaco, and use an integrated terminal.
+- **Git tools:** inspect changes and diffs, stage or unstage files, commit, fetch, pull, and push.
+- **AI coding assistant:** chat with local Ollama models in Agent, Plan, Debug, Multitask, and Ask modes. Generated file changes can be applied automatically or reviewed before acceptance.
+- **MCP client:** connect to configured MCP servers over stdio, SSE, or Streamable HTTP. Connected tools can be called by the assistant.
+- **MCP server:** expose the open project to external MCP clients over SSE at `http://localhost:3101/sse`.
+- **A2A support:** discover remote agents and delegate tasks using an Agent Card and JSON-RPC task endpoints.
+- **Model routing:** classify prompts by task, select a suitable installed model, and recommend a model based on the device when needed.
+- **Session history and memory:** persist conversations, restore session backups, and retain user- or project-scoped context.
 
 ## Requirements
 
-- Node.js 18+¬
-- [Ollama](https://ollama.ai) running locally (`ollama serve`)
-- At least one model pulled, e.g. `ollama pull llama3`
-/?
-## Setup
+- Node.js 20.19 or later and npm
+- [Ollama](https://ollama.com/) installed and running
+- At least one Ollama model, for example:
+
+  ```bash
+  ollama pull llama3.1:8b
+  ```
+
+Some MCP servers may have additional runtime or credential requirements.
+
+## Run locally
 
 ```bash
+git clone https://github.com/diegofvilla/agentic-ide.git
 cd agentic-ide
 npm install
 npm run dev
 ```
 
-## Usage
+In the app, open a project folder and choose an installed model from the chat panel. Select **Auto** to route prompts to a suitable installed model. The assistant can use the active project context and, when connected, MCP tools.
 
-1. Click "Open Folder" to choose your project directory
-2. Select a model from the dropdown (auto-detected from Ollama)¬
-3. Click any file to open it in the editor
-4. Chat with the agent — it can read the open file and write files back
+## MCP connections
 
-## Agent file writing
+Manage MCP connections from the dashboard's **MCP Connections** tab. Connections can use:
 
-The agent writes files using this syntax in its response:
+- **stdio** — a local command and arguments
+- **SSE** — a remote MCP endpoint
+- **Streamable HTTP** — a remote MCP endpoint, optionally with HTTP headers
 
-```write:path/to/file.ts
-// file content
+Configure the server command, URL, transport, environment variables, or headers in the MCP settings. Example configurations:
+
+```json
+{
+  "mcpServers": {
+    "local-server": {
+      "command": "npx",
+      "args": ["-y", "<mcp-server-package>"],
+      "env": {}
+    },
+    "remote-server": {
+      "url": "https://example.com/mcp",
+      "transport": "streamable-http",
+      "headers": {
+        "Authorization": "Bearer <your-token>"
+      }
+    }
+  }
+}
 ```
 
-The IDE detects this and writes the file automatically.
+The app also provides an MCP host for external clients. Its built-in tools include reading, writing, and listing project files, running a command in the project directory, asking the local agent, and retrieving project information. The host listens locally on port `3101` by default.
+
+## Agent-to-Agent (A2A)
+
+The A2A panel lets you discover remote agents, configure agents, delegate tasks, and inspect task results and logs. By default, the local agent endpoint uses port `3100`:
+
+- Agent Card: `http://localhost:3100/.well-known/agent.json`
+- JSON-RPC endpoint: `http://localhost:3100/a2a`
+
+Incoming tasks are handled with Ollama. Model selection can use the task skill and the configured skill-to-model mapping.
+
+## Development
+
+```bash
+npm test       # Run tests
+npm run build  # Build the application
+npm run dist   # Build and package installers
+```
+
+## Notes
+
+- Ollama runs locally at `http://127.0.0.1:11434` by default.
+- MCP server integrations are configurable; credentials and any extra MCP server packages must be provided separately.
+- The MCP host and A2A server bind to localhost by default.
+- The project defines packaging targets for Windows, macOS, and Linux in `package.json`.

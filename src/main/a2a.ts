@@ -412,7 +412,7 @@ export class A2AServer extends EventEmitter {
         })
       })
       this.server.on('error', reject)
-      this.server.listen(this.config.port, '0.0.0.0', () => {
+      this.server.listen(this.config.port, '127.0.0.1', () => {
         resolve()
       })
     })
