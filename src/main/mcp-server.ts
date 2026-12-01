@@ -247,6 +247,7 @@ export class McpHostServer extends EventEmitter {
   private server: http.Server | null = null
   private sessions = new Map<string, SseSession>()
   public approveCommand: (command: string) => Promise<boolean> = async () => false
+  public approveFileWrite: (filePath: string, content: string) => Promise<boolean> = async () => false
 
   // State callbacks — set by index.ts after construction
   public getWorkspaceRoot: () => string | null = () => null
@@ -401,10 +402,15 @@ export class McpHostServer extends EventEmitter {
       case 'write_file': {
         if (!root) throw new Error('No project folder is open in the IDE')
         const filePath = args.path as string
+        const content = args.content
+        if (typeof content !== 'string') throw new Error('File content must be a string')
         const abs = resolveWorkspacePath(root, filePath, true)
+        if (!await this.approveFileWrite(abs, content)) {
+          throw new Error('File write was denied by the user')
+        }
         fs.mkdirSync(path.dirname(abs), { recursive: true })
         const verifiedPath = resolveWorkspacePath(root, abs, true)
-        fs.writeFileSync(verifiedPath, args.content as string, 'utf-8')
+        fs.writeFileSync(verifiedPath, content, 'utf-8')
         this.emit('fileWritten', verifiedPath)
         return `File written: ${filePath}`
       }
@@ -551,6 +557,7 @@ export class McpHostManager extends EventEmitter {
   private buildServer(): McpHostServer {
     const s = new McpHostServer(this.config)
     s.approveCommand = this.commandApprovalHandler
+    s.approveFileWrite = this.fileWriteApprovalHandler
     s.on('clientConnected',    (id) => this.emit('clientConnected', id))
     s.on('clientDisconnected', (id) => this.emit('clientDisconnected', id))
     s.on('fileWritten',        (p)  => this.emit('fileWritten', p))
@@ -562,10 +569,16 @@ export class McpHostManager extends EventEmitter {
   }
 
   private commandApprovalHandler: (command: string) => Promise<boolean> = async () => false
+  private fileWriteApprovalHandler: (filePath: string, content: string) => Promise<boolean> = async () => false
 
   setCommandApprovalHandler(handler: (command: string) => Promise<boolean>) {
     this.commandApprovalHandler = handler
     this.server.approveCommand = handler
+  }
+
+  setFileWriteApprovalHandler(handler: (filePath: string, content: string) => Promise<boolean>) {
+    this.fileWriteApprovalHandler = handler
+    this.server.approveFileWrite = handler
   }
 
   // Called by index.ts to keep the server aware of IDE state

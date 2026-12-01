@@ -447,6 +447,23 @@ mcpHostManager.setCommandApprovalHandler(async command => {
   })
   return response === 1
 })
+mcpHostManager.setFileWriteApprovalHandler(async (filePath, content) => {
+  const maxPreviewLength = 1000
+  const preview = content.length > maxPreviewLength
+    ? `${content.slice(0, maxPreviewLength)}\n... (preview truncated)`
+    : content
+  const { response } = await dialog.showMessageBox({
+    type: 'warning',
+    title: 'MCP file write approval',
+    message: 'An MCP client wants to create or overwrite a file in the current project.',
+    detail: `Path: ${filePath}\n\nContent preview:\n${preview}`,
+    buttons: ['Deny', 'Write once'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true
+  })
+  return response === 1
+})
 
 // Ollama proxy — runs in main process (Node.js) to avoid renderer CORS/security restrictions
 ipcMain.handle('ollama-tags', async () => {

@@ -51,6 +51,56 @@ function request(
   })
 }
 
+function waitForSseEvent(stream: http.IncomingMessage, eventName: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let data = ''
+    const timeout = setTimeout(() => {
+      stream.off('data', onData)
+      reject(new Error(`MCP ${eventName} event timed out`))
+    }, 2000)
+    const onData = (chunk: Buffer) => {
+      data += chunk.toString()
+      const match = data.match(new RegExp(`event: ${eventName}\\ndata: ([^\\r\\n]+)`))
+      if (!match) return
+      clearTimeout(timeout)
+      stream.off('data', onData)
+      resolve(match[1])
+    }
+    stream.on('data', onData)
+  })
+}
+
+async function callTool(
+  port: number,
+  accessToken: string,
+  name: string,
+  args: Record<string, string>
+): Promise<any> {
+  const sse = await request(port, '/sse', { Authorization: `Bearer ${accessToken}` })
+  const stream = sse.response
+  if (!stream) throw new Error('MCP SSE stream did not open')
+
+  try {
+    const endpoint = await waitForSseEvent(stream, 'endpoint')
+    const responsePromise = waitForSseEvent(stream, 'message')
+    const body = JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name, arguments: args }
+    })
+    const postResult = await request(port, endpoint, {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+      'Content-Length': Buffer.byteLength(body)
+    }, 'POST', body)
+    if (postResult.status !== 202) throw new Error(`MCP tool request failed: HTTP ${postResult.status}`)
+    return JSON.parse(await responsePromise)
+  } finally {
+    stream.destroy()
+  }
+}
+
 afterEach(() => {
   for (const directory of temporaryDirectories.splice(0)) {
     fs.rmSync(directory, { recursive: true, force: true })
@@ -113,6 +163,60 @@ describe('MCP host security', () => {
       const authorized = await request(port, '/sse', { Authorization: 'Bearer test-token' })
       expect(authorized.status).toBe(200)
       authorized.response?.destroy()
+    } finally {
+      await server.stop()
+    }
+  })
+
+  it('requires approval before writing and leaves the workspace unchanged when denied', async () => {
+    const port = await getAvailablePort()
+    const accessToken = 'test-token'
+    const workspace = createTemporaryDirectory()
+    const server = new McpHostServer({ port, enabled: true, accessToken })
+    const approveFileWrite = vi.fn(async () => false)
+    server.approveFileWrite = approveFileWrite
+    server.getWorkspaceRoot = () => workspace
+    await server.start()
+
+    try {
+      const result = await callTool(port, accessToken, 'write_file', {
+        path: 'new/nested/file.txt',
+        content: 'unapproved contents'
+      })
+
+      expect(result.error.message).toBe('File write was denied by the user')
+      expect(approveFileWrite).toHaveBeenCalledWith(
+        path.join(workspace, 'new', 'nested', 'file.txt'),
+        'unapproved contents'
+      )
+      expect(fs.existsSync(path.join(workspace, 'new'))).toBe(false)
+    } finally {
+      await server.stop()
+    }
+  })
+
+  it('writes the file only after write approval', async () => {
+    const port = await getAvailablePort()
+    const accessToken = 'test-token'
+    const workspace = createTemporaryDirectory()
+    const server = new McpHostServer({ port, enabled: true, accessToken })
+    const approveFileWrite = vi.fn(async () => true)
+    server.approveFileWrite = approveFileWrite
+    server.getWorkspaceRoot = () => workspace
+    await server.start()
+
+    try {
+      const result = await callTool(port, accessToken, 'write_file', {
+        path: 'new/file.txt',
+        content: 'approved contents'
+      })
+
+      expect(result.result.content[0].text).toBe('File written: new/file.txt')
+      expect(approveFileWrite).toHaveBeenCalledWith(
+        path.join(workspace, 'new', 'file.txt'),
+        'approved contents'
+      )
+      expect(fs.readFileSync(path.join(workspace, 'new', 'file.txt'), 'utf-8')).toBe('approved contents')
     } finally {
       await server.stop()
     }

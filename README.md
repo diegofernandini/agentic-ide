@@ -65,7 +65,7 @@ Configure the server command, URL, transport, environment variables, or headers 
 }
 ```
 
-The app also provides an MCP host for external clients. It is disabled by default; enable it from the dashboard's **MCP Host** tab. Requests require the bearer token shown in the generated client configuration. File access is restricted to the open project, and every requested shell command requires approval in the IDE before it runs. The host listens on `127.0.0.1` on port `3101` by default and rejects cross-origin browser requests.
+The app also provides an MCP host for external clients. It is disabled by default; enable it from the dashboard's **MCP Host** tab. Requests require the bearer token shown in the generated client configuration. File access is restricted to the open project, and every requested file write and shell command requires approval in the IDE before it runs. File-write prompts show the destination and a content preview. The host listens on `127.0.0.1` on port `3101` by default and rejects cross-origin browser requests.
 
 ## Agent-to-Agent (A2A)
 
