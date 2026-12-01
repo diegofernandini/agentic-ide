@@ -28,7 +28,7 @@ Some MCP servers may have additional runtime or credential requirements.
 ## Run locally
 
 ```bash
-git clone https://github.com/diegofvilla/agentic-ide.git
+git clone https://github.com/diegofernandini/agentic-ide.git
 cd agentic-ide
 npm install
 npm run dev
