@@ -434,6 +434,19 @@ const sessionsPath = path.join(dataDir, 'sessions.json')
 const mcpManager = new McpManager(dataDir)
 const a2aManager = new A2AManager(dataDir)
 const mcpHostManager = new McpHostManager(dataDir)
+mcpHostManager.setCommandApprovalHandler(async command => {
+  const { response } = await dialog.showMessageBox({
+    type: 'warning',
+    title: 'MCP command approval',
+    message: 'An MCP client wants to run a command in the current project.',
+    detail: command,
+    buttons: ['Deny', 'Run once'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true
+  })
+  return response === 1
+})
 
 // Ollama proxy — runs in main process (Node.js) to avoid renderer CORS/security restrictions
 ipcMain.handle('ollama-tags', async () => {
@@ -846,8 +859,8 @@ ipcMain.handle('mcp-host-get-config', () => {
   return mcpHostManager.config
 })
 
-ipcMain.handle('mcp-host-save-config', (_e, config) => {
-  mcpHostManager.saveConfig(config)
+ipcMain.handle('mcp-host-save-config', async (_e, config) => {
+  await mcpHostManager.saveConfig(config)
   return true
 })
 

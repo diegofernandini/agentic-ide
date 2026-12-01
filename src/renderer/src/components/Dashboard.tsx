@@ -1888,7 +1888,7 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', marginBottom: '16px' }}>
                 {[
-                  { label: 'SSE Endpoint', value: `http://localhost:${mcpHostStatus?.port ?? 3101}/sse` },
+                  { label: 'SSE Endpoint', value: `http://127.0.0.1:${mcpHostStatus?.port ?? 3101}/sse` },
                   { label: 'Connected Clients', value: mcpHostStatus?.connectedClients ?? 0 },
                   { label: 'Tools Available', value: mcpHostStatus?.tools?.length ?? 6 },
                 ].map(({ label, value }) => (
@@ -1906,7 +1906,10 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                 <pre style={{ margin: 0, fontSize: '12px', color: '#d4d4d4', fontFamily: 'ui-monospace, monospace' }}>{JSON.stringify({
                   mcpServers: {
                     'agentic-ide': {
-                      url: `http://localhost:${mcpHostStatus?.port ?? 3101}/sse`
+                      url: `http://127.0.0.1:${mcpHostStatus?.port ?? 3101}/sse`,
+                      headers: {
+                        Authorization: `Bearer ${mcpHostConfig?.accessToken ?? '<access-token>'}`
+                      }
                     }
                   }
                 }, null, 2)}</pre>
@@ -1962,7 +1965,7 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                   <label style={{ fontSize: '13px', color: '#ccc', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <input
                       type="checkbox"
-                      checked={mcpHostConfig?.enabled ?? true}
+                      checked={mcpHostConfig?.enabled ?? false}
                       onChange={async e => {
                         const newCfg = { ...(mcpHostConfig || {}), enabled: e.target.checked }
                         await (window.api as any).mcpHostSaveConfig(newCfg)

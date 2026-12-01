@@ -6,9 +6,9 @@ Agentic IDE is a desktop development environment that combines a VS Code-style w
 
 - **Code workspace:** open a project folder, browse and edit files with Monaco, and use an integrated terminal.
 - **Git tools:** inspect changes and diffs, stage or unstage files, commit, fetch, pull, and push.
-- **AI coding assistant:** chat with local Ollama models in Agent, Plan, Debug, Multitask, and Ask modes. Generated file changes can be applied automatically or reviewed before acceptance.
+- **AI coding assistant:** chat with local Ollama models in Agent, Plan, Debug, Multitask, and Ask modes. Generated file changes require review by default; Autopilot is an explicit opt-in.
 - **MCP client:** connect to configured MCP servers over stdio, SSE, or Streamable HTTP. Connected tools can be called by the assistant.
-- **MCP server:** expose the open project to external MCP clients over SSE at `http://localhost:3101/sse`.
+- **MCP server:** optionally expose the open project to authenticated external MCP clients over SSE at `http://localhost:3101/sse`.
 - **A2A support:** discover remote agents and delegate tasks using an Agent Card and JSON-RPC task endpoints.
 - **Model routing:** classify prompts by task, select a suitable installed model, and recommend a model based on the device when needed.
 - **Session history and memory:** persist conversations, restore session backups, and retain user- or project-scoped context.
@@ -65,7 +65,7 @@ Configure the server command, URL, transport, environment variables, or headers 
 }
 ```
 
-The app also provides an MCP host for external clients. Its built-in tools include reading, writing, and listing project files, running a command in the project directory, asking the local agent, and retrieving project information. The host listens locally on port `3101` by default.
+The app also provides an MCP host for external clients. It is disabled by default; enable it from the dashboard's **MCP Host** tab. Requests require the bearer token shown in the generated client configuration. File access is restricted to the open project, and every requested shell command requires approval in the IDE before it runs. The host listens on `127.0.0.1` on port `3101` by default and rejects cross-origin browser requests.
 
 ## Agent-to-Agent (A2A)
 
