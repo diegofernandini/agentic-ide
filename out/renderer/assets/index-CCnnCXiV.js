@@ -9199,8 +9199,8 @@ function ChatPanel({
   const [loading, setLoading] = reactExports.useState(false);
   const [statusText, setStatusText] = reactExports.useState("Generando ideas...");
   const [showHistory, setShowHistory] = reactExports.useState(false);
-  const [autopilot, setAutopilot] = reactExports.useState(true);
-  const autopilotRef = reactExports.useRef(true);
+  const [autopilot, setAutopilot] = reactExports.useState(false);
+  const autopilotRef = reactExports.useRef(false);
   const bottomRef = reactExports.useRef(null);
   const fileInputRef = reactExports.useRef(null);
   const inputRef = reactExports.useRef(null);
@@ -20022,6 +20022,7 @@ function Dashboard({ models, sessions = [], rootPath }) {
   const [a2aDelegateResult, setA2aDelegateResult] = reactExports.useState(null);
   const [a2aNewAgentName, setA2aNewAgentName] = reactExports.useState("");
   const [a2aNewAgentUrl, setA2aNewAgentUrl] = reactExports.useState("");
+  const [a2aNewAgentAccessToken, setA2aNewAgentAccessToken] = reactExports.useState("");
   const [a2aShowAddAgent, setA2aShowAddAgent] = reactExports.useState(false);
   const [mcpHostStatus, setMcpHostStatus] = reactExports.useState(null);
   const [mcpHostConfig, setMcpHostConfig] = reactExports.useState(null);
@@ -21495,12 +21496,60 @@ function Dashboard({ models, sessions = [], rootPath }) {
           /* @__PURE__ */ jsxRuntimeExports.jsx("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px" }, children: [
             { label: "Port", value: a2aStatus?.port ?? 3100 },
             { label: "Default Model", value: a2aStatus?.defaultModel ?? "llama3.1:latest" },
-            { label: "Agent Card", value: `http://localhost:${a2aStatus?.port ?? 3100}/.well-known/agent.json` },
-            { label: "RPC Endpoint", value: `http://localhost:${a2aStatus?.port ?? 3100}/a2a` }
+            { label: "Agent Card", value: `http://127.0.0.1:${a2aStatus?.port ?? 3100}/.well-known/agent.json` },
+            { label: "RPC Endpoint", value: `http://127.0.0.1:${a2aStatus?.port ?? 3100}/a2a` }
           ].map(({ label, value }) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { style: { background: "rgba(0,0,0,0.2)", borderRadius: "8px", padding: "12px" }, children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("div", { style: { fontSize: "10px", color: "#666", textTransform: "uppercase", fontWeight: 600, marginBottom: "4px" }, children: label }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("div", { style: { fontSize: "12px", color: "#ccc", fontFamily: "monospace", wordBreak: "break-all" }, children: String(value) })
           ] }, label)) })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { style: { background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)", borderRadius: "12px", padding: "20px" }, children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("h2", { style: { fontSize: "15px", color: "#fff", fontWeight: 600, display: "flex", alignItems: "center", gap: "8px", margin: "0 0 16px 0" }, children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(Settings, { size: 15, style: { color: "#888" } }),
+            "Server Access"
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", alignItems: "end", marginBottom: "14px" }, children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("label", { style: { fontSize: "11px", color: "#888", fontWeight: 600, textTransform: "uppercase", display: "block", marginBottom: "6px" }, children: "Port" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx(
+                "input",
+                {
+                  type: "number",
+                  defaultValue: a2aConfig?.port ?? 3100,
+                  onBlur: async (e) => {
+                    const port = parseInt(e.target.value);
+                    if (!port || port < 1024 || port > 65535 || !a2aConfig) return;
+                    const newConfig = { ...a2aConfig, port };
+                    await window.api.a2aSaveConfig(newConfig);
+                    setA2aConfig(newConfig);
+                  },
+                  style: { width: "100%", padding: "7px 10px", background: "rgba(0,0,0,0.3)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: "6px", color: "#fff", fontSize: "12px", boxSizing: "border-box" }
+                }
+              )
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { style: { fontSize: "13px", color: "#ccc", cursor: "pointer", display: "flex", alignItems: "center", gap: "8px" }, children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx(
+                "input",
+                {
+                  type: "checkbox",
+                  checked: a2aConfig?.enabled ?? false,
+                  onChange: async (e) => {
+                    if (!a2aConfig) return;
+                    const newConfig = { ...a2aConfig, enabled: e.target.checked };
+                    await window.api.a2aSaveConfig(newConfig);
+                    setA2aConfig(newConfig);
+                  }
+                }
+              ),
+              "Enable A2A Server"
+            ] })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { style: { fontSize: "12px", color: "#999", margin: "0 0 8px", lineHeight: 1.5 }, children: "The server listens on localhost only, requires this bearer token, and rejects browser cross-origin requests. Keep the token private." }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("pre", { style: { margin: 0, padding: "12px", background: "rgba(0,0,0,0.3)", borderRadius: "6px", color: "#d4d4d4", fontSize: "12px", whiteSpace: "pre-wrap", wordBreak: "break-all" }, children: JSON.stringify({
+            headers: {
+              Authorization: `Bearer ${a2aConfig?.accessToken ?? "<access-token>"}`
+            }
+          }, null, 2) })
         ] }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { style: { background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)", borderRadius: "12px", padding: "20px" }, children: [
           /* @__PURE__ */ jsxRuntimeExports.jsxs("h2", { style: { fontSize: "15px", color: "#fff", fontWeight: 600, display: "flex", alignItems: "center", gap: "8px", margin: "0 0 16px 0" }, children: [
@@ -21571,6 +21620,19 @@ function Dashboard({ models, sessions = [], rootPath }) {
                 )
               ] })
             ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("label", { style: { fontSize: "11px", color: "#888", fontWeight: 600, textTransform: "uppercase", display: "block", marginBottom: "5px" }, children: "Access Token" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx(
+                "input",
+                {
+                  type: "password",
+                  placeholder: "Remote agent bearer token",
+                  value: a2aNewAgentAccessToken,
+                  onChange: (e) => setA2aNewAgentAccessToken(e.target.value),
+                  style: { width: "100%", padding: "7px 10px", background: "rgba(0,0,0,0.3)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: "6px", color: "#fff", fontSize: "12px", boxSizing: "border-box" }
+                }
+              )
+            ] }),
             /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { style: { display: "flex", gap: "8px", justifyContent: "flex-end" }, children: [
               /* @__PURE__ */ jsxRuntimeExports.jsx(
                 "button",
@@ -21584,13 +21646,14 @@ function Dashboard({ models, sessions = [], rootPath }) {
                 "button",
                 {
                   onClick: async () => {
-                    if (!a2aNewAgentName.trim() || !a2aNewAgentUrl.trim()) return;
+                    if (!a2aNewAgentName.trim() || !a2aNewAgentUrl.trim() || !a2aNewAgentAccessToken.trim()) return;
                     if (!a2aConfig) return;
-                    const newConfig = { ...a2aConfig, remoteAgents: [...a2aConfig.remoteAgents || [], { name: a2aNewAgentName.trim(), url: a2aNewAgentUrl.trim() }] };
+                    const newConfig = { ...a2aConfig, remoteAgents: [...a2aConfig.remoteAgents || [], { name: a2aNewAgentName.trim(), url: a2aNewAgentUrl.trim(), accessToken: a2aNewAgentAccessToken.trim() }] };
                     await window.api.a2aSaveConfig(newConfig);
                     setA2aConfig(newConfig);
                     setA2aNewAgentName("");
                     setA2aNewAgentUrl("");
+                    setA2aNewAgentAccessToken("");
                     setA2aShowAddAgent(false);
                   },
                   style: { padding: "6px 16px", background: "#007acc", border: "none", borderRadius: "6px", color: "#fff", fontSize: "12px", fontWeight: 600, cursor: "pointer" },
@@ -21613,7 +21676,7 @@ function Dashboard({ models, sessions = [], rootPath }) {
                     setA2aDiscovering(true);
                     setA2aDiscoverResult(null);
                     try {
-                      const card = await window.api.a2aDiscoverAgent(agent.url);
+                      const card = await window.api.a2aDiscoverAgent(agent.url, agent.accessToken);
                       setA2aDiscoverResult(card);
                     } catch (e) {
                       setA2aDiscoverResult({ error: e.message });
@@ -21774,7 +21837,7 @@ function Dashboard({ models, sessions = [], rootPath }) {
             }, children: mcpHostStatus?.running ? "● Running" : "○ Stopped" })
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px", marginBottom: "16px" }, children: [
-            { label: "SSE Endpoint", value: `http://localhost:${mcpHostStatus?.port ?? 3101}/sse` },
+            { label: "SSE Endpoint", value: `http://127.0.0.1:${mcpHostStatus?.port ?? 3101}/sse` },
             { label: "Connected Clients", value: mcpHostStatus?.connectedClients ?? 0 },
             { label: "Tools Available", value: mcpHostStatus?.tools?.length ?? 6 }
           ].map(({ label, value }) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { style: { background: "rgba(0,0,0,0.2)", borderRadius: "8px", padding: "12px" }, children: [
@@ -21786,7 +21849,10 @@ function Dashboard({ models, sessions = [], rootPath }) {
             /* @__PURE__ */ jsxRuntimeExports.jsx("pre", { style: { margin: 0, fontSize: "12px", color: "#d4d4d4", fontFamily: "ui-monospace, monospace" }, children: JSON.stringify({
               mcpServers: {
                 "agentic-ide": {
-                  url: `http://localhost:${mcpHostStatus?.port ?? 3101}/sse`
+                  url: `http://127.0.0.1:${mcpHostStatus?.port ?? 3101}/sse`,
+                  headers: {
+                    Authorization: `Bearer ${mcpHostConfig?.accessToken ?? "<access-token>"}`
+                  }
                 }
               }
             }, null, 2) })
@@ -21838,7 +21904,7 @@ function Dashboard({ models, sessions = [], rootPath }) {
                 "input",
                 {
                   type: "checkbox",
-                  checked: mcpHostConfig?.enabled ?? true,
+                  checked: mcpHostConfig?.enabled ?? false,
                   onChange: async (e) => {
                     const newCfg = { ...mcpHostConfig || {}, enabled: e.target.checked };
                     await window.api.mcpHostSaveConfig(newCfg);

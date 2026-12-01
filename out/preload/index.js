@@ -69,7 +69,7 @@ electron.contextBridge.exposeInMainWorld("api", {
   a2aGetConfig: () => electron.ipcRenderer.invoke("a2a-get-config"),
   a2aSaveConfig: (config) => electron.ipcRenderer.invoke("a2a-save-config", config),
   a2aGetLogs: () => electron.ipcRenderer.invoke("a2a-get-logs"),
-  a2aDiscoverAgent: (url) => electron.ipcRenderer.invoke("a2a-discover-agent", url),
+  a2aDiscoverAgent: (url, accessToken) => electron.ipcRenderer.invoke("a2a-discover-agent", url, accessToken),
   a2aDelegateTask: (agentName, prompt, skill) => electron.ipcRenderer.invoke("a2a-delegate-task", agentName, prompt, skill),
   // ── MCP Host Server ───────────────────────────────────────────────────────
   mcpHostGetStatus: () => electron.ipcRenderer.invoke("mcp-host-get-status"),

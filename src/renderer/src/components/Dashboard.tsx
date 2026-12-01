@@ -62,6 +62,7 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
   const [a2aDelegateResult, setA2aDelegateResult] = useState<any>(null)
   const [a2aNewAgentName, setA2aNewAgentName] = useState('')
   const [a2aNewAgentUrl, setA2aNewAgentUrl] = useState('')
+  const [a2aNewAgentAccessToken, setA2aNewAgentAccessToken] = useState('')
   const [a2aShowAddAgent, setA2aShowAddAgent] = useState(false)
 
   // MCP Host Server state
@@ -1735,19 +1736,25 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                         style={{ width: '100%', padding: '7px 10px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '6px', color: '#fff', fontSize: '12px', boxSizing: 'border-box' }} />
                     </div>
                   </div>
+                  <div>
+                    <label style={{ fontSize: '11px', color: '#888', fontWeight: 600, textTransform: 'uppercase', display: 'block', marginBottom: '5px' }}>Access Token</label>
+                    <input type="password" placeholder="Remote agent bearer token" value={a2aNewAgentAccessToken} onChange={e => setA2aNewAgentAccessToken(e.target.value)}
+                      style={{ width: '100%', padding: '7px 10px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '6px', color: '#fff', fontSize: '12px', boxSizing: 'border-box' }} />
+                  </div>
                   <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
                     <button onClick={() => setA2aShowAddAgent(false)}
                       style={{ padding: '6px 14px', background: 'transparent', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '6px', color: '#aaa', fontSize: '12px', cursor: 'pointer' }}>
                       Cancel
                     </button>
                     <button onClick={async () => {
-                      if (!a2aNewAgentName.trim() || !a2aNewAgentUrl.trim()) return
+                      if (!a2aNewAgentName.trim() || !a2aNewAgentUrl.trim() || !a2aNewAgentAccessToken.trim()) return
                       if (!a2aConfig) return
-                      const newConfig = { ...a2aConfig, remoteAgents: [...(a2aConfig.remoteAgents || []), { name: a2aNewAgentName.trim(), url: a2aNewAgentUrl.trim() }] }
+                      const newConfig = { ...a2aConfig, remoteAgents: [...(a2aConfig.remoteAgents || []), { name: a2aNewAgentName.trim(), url: a2aNewAgentUrl.trim(), accessToken: a2aNewAgentAccessToken.trim() }] }
                       await (window.api as any).a2aSaveConfig(newConfig)
                       setA2aConfig(newConfig)
                       setA2aNewAgentName('')
                       setA2aNewAgentUrl('')
+                      setA2aNewAgentAccessToken('')
                       setA2aShowAddAgent(false)
                     }}
                       style={{ padding: '6px 16px', background: '#007acc', border: 'none', borderRadius: '6px', color: '#fff', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}>
@@ -1775,7 +1782,7 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                           setA2aDiscovering(true)
                           setA2aDiscoverResult(null)
                           try {
-                            const card = await (window.api as any).a2aDiscoverAgent(agent.url)
+                            const card = await (window.api as any).a2aDiscoverAgent(agent.url, agent.accessToken)
                             setA2aDiscoverResult(card)
                           } catch (e: any) {
                             setA2aDiscoverResult({ error: e.message })

@@ -3,7 +3,7 @@ import * as fs from 'fs'
 import * as http from 'http'
 import * as os from 'os'
 import * as path from 'path'
-import { A2AManager, A2AServer } from './a2a'
+import { A2AClient, A2AManager, A2AServer } from './a2a'
 
 const temporaryDirectories: string[] = []
 
@@ -116,6 +116,55 @@ describe('A2A server security', () => {
       expect(authorized.headers['access-control-allow-origin']).toBeUndefined()
     } finally {
       await server.stop()
+    }
+  })
+})
+
+describe('A2A client authentication', () => {
+  it('sends the remote agent token during discovery and JSON-RPC requests', async () => {
+    const receivedAuthorization: string[] = []
+    const remoteServer = http.createServer((req, res) => {
+      receivedAuthorization.push(String(req.headers.authorization || ''))
+      res.setHeader('Content-Type', 'application/json')
+      if (req.method === 'GET') {
+        res.end(JSON.stringify({ name: 'remote-agent' }))
+        return
+      }
+      req.resume()
+      req.on('end', () => res.end(JSON.stringify({
+        jsonrpc: '2.0',
+        result: {
+          id: 'remote-task',
+          status: { state: 'completed', timestamp: new Date().toISOString() }
+        }
+      })))
+    })
+    await new Promise<void>(resolve => remoteServer.listen(0, '127.0.0.1', resolve))
+    const address = remoteServer.address()
+    if (!address || typeof address === 'string') throw new Error('Could not determine remote server port')
+
+    try {
+      const client = new A2AClient({
+        port: 3100,
+        defaultModel: 'llama3.1:latest',
+        skillModelMap: {},
+        remoteAgents: [],
+        enabled: false,
+        accessToken: 'local-token'
+      })
+      const baseUrl = `http://127.0.0.1:${address.port}`
+
+      await client.discoverAgent(baseUrl, 'remote-token')
+      await client.sendTask(baseUrl, 'hello', 'remote-token')
+
+      expect(receivedAuthorization).toEqual([
+        'Bearer remote-token',
+        'Bearer remote-token'
+      ])
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        remoteServer.close(error => error ? reject(error) : resolve())
+      })
     }
   })
 })

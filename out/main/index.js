@@ -30,6 +30,7 @@ const http = require("http");
 const readline = require("readline");
 const https = require("https");
 const url = require("url");
+const crypto = require("crypto");
 const events = require("events");
 const pty = require("node-pty");
 const os = require("os");
@@ -1155,10 +1156,7 @@ function jsonResponse(res, status, body) {
   const json = JSON.stringify(body);
   res.writeHead(status, {
     "Content-Type": "application/json",
-    "Content-Length": Buffer.byteLength(json),
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type"
+    "Content-Length": Buffer.byteLength(json)
   });
   res.end(json);
 }
@@ -1259,13 +1257,18 @@ class A2AServer extends events.EventEmitter {
   }
   async handleRequest(req, res) {
     const url$1 = new url.URL(req.url || "/", `http://localhost:${this.config.port}`);
-    if (req.method === "OPTIONS") {
-      res.writeHead(204, {
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type"
-      });
-      res.end();
+    if (req.headers.origin || req.method === "OPTIONS") {
+      res.writeHead(403, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "Cross-origin requests are not supported" }));
+      return;
+    }
+    const authorization = req.headers.authorization;
+    const expectedAuthorization = `Bearer ${this.config.accessToken}`;
+    const authorizationBuffer = Buffer.from(typeof authorization === "string" ? authorization : "");
+    const expectedBuffer = Buffer.from(expectedAuthorization);
+    if (authorizationBuffer.length !== expectedBuffer.length || !crypto.timingSafeEqual(authorizationBuffer, expectedBuffer)) {
+      res.writeHead(401, { "WWW-Authenticate": "Bearer", "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "Unauthorized" }));
       return;
     }
     if (req.method === "GET" && url$1.pathname === "/.well-known/agent.json") {
@@ -1393,11 +1396,13 @@ class A2AClient {
     this.config = config;
   }
   /** Fetch the Agent Card from a remote agent */
-  async discoverAgent(baseUrl) {
+  async discoverAgent(baseUrl, accessToken) {
     const url$1 = new url.URL("/.well-known/agent.json", baseUrl);
     const mod = url$1.protocol === "https:" ? https__namespace : http__namespace;
     return new Promise((resolve, reject) => {
-      mod.get(url$1.toString(), (res) => {
+      mod.get(url$1.toString(), {
+        headers: { Authorization: `Bearer ${accessToken}` }
+      }, (res) => {
         let data = "";
         res.on("data", (c) => {
           data += c;
@@ -1417,7 +1422,7 @@ class A2AClient {
     });
   }
   /** Send a task to a remote A2A agent and poll until complete */
-  async sendTask(agentUrl, prompt, skill, onStatusUpdate) {
+  async sendTask(agentUrl, prompt, accessToken, skill, onStatusUpdate) {
     const taskId = makeId$1();
     const payload = {
       jsonrpc: "2.0",
@@ -1429,7 +1434,7 @@ class A2AClient {
         metadata: skill ? { skill } : {}
       }
     };
-    const sendResult = await this.postRpc(agentUrl, payload);
+    const sendResult = await this.postRpc(agentUrl, payload, accessToken);
     let task = sendResult.result;
     const POLL_INTERVAL = 1500;
     const MAX_POLLS = 400;
@@ -1441,14 +1446,14 @@ class A2AClient {
         id: 2,
         method: "tasks/get",
         params: { id: taskId }
-      });
+      }, accessToken);
       task = getResult.result;
       if (onStatusUpdate) onStatusUpdate(task);
       polls++;
     }
     return task;
   }
-  postRpc(baseUrl, payload) {
+  postRpc(baseUrl, payload, accessToken) {
     const url$1 = new url.URL("/a2a", baseUrl);
     const mod = url$1.protocol === "https:" ? https__namespace : http__namespace;
     const body = JSON.stringify(payload);
@@ -1457,7 +1462,8 @@ class A2AClient {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Content-Length": Buffer.byteLength(body)
+          "Content-Length": Buffer.byteLength(body),
+          Authorization: `Bearer ${accessToken}`
         },
         timeout: 3e4
       }, (res) => {
@@ -1505,32 +1511,36 @@ class A2AManager extends events.EventEmitter {
   outboundLogs = [];
   loadConfig() {
     if (!fs__namespace.existsSync(this.dataDir)) fs__namespace.mkdirSync(this.dataDir, { recursive: true });
+    let savedConfig = {};
     if (fs__namespace.existsSync(this.configPath)) {
       try {
-        return JSON.parse(fs__namespace.readFileSync(this.configPath, "utf-8"));
+        savedConfig = JSON.parse(fs__namespace.readFileSync(this.configPath, "utf-8"));
       } catch {
       }
     }
-    const defaults = {
-      port: 3100,
-      defaultModel: "llama3.1:latest",
-      skillModelMap: DEFAULT_SKILL_MODEL_MAP,
-      remoteAgents: [],
-      enabled: true
+    const config = {
+      port: savedConfig.port || 3100,
+      defaultModel: savedConfig.defaultModel || "llama3.1:latest",
+      skillModelMap: savedConfig.skillModelMap || DEFAULT_SKILL_MODEL_MAP,
+      remoteAgents: Array.isArray(savedConfig.remoteAgents) ? savedConfig.remoteAgents : [],
+      enabled: Boolean(savedConfig.accessToken) && savedConfig.enabled === true,
+      accessToken: savedConfig.accessToken || crypto.randomBytes(32).toString("hex")
     };
-    fs__namespace.writeFileSync(this.configPath, JSON.stringify(defaults, null, 2));
-    return defaults;
-  }
-  saveConfig(config) {
-    this.config = config;
     fs__namespace.writeFileSync(this.configPath, JSON.stringify(config, null, 2));
-    if (this.server.isRunning()) {
-      this.server.stop().then(() => {
-        this.server = new A2AServer(this.config, this.dataDir);
-        this.server.on("log", (e) => this.emit("log", e));
-        if (this.config.enabled) this.server.start().catch(console.error);
-      });
-    }
+    return config;
+  }
+  async saveConfig(config) {
+    this.config = {
+      ...config,
+      enabled: config.enabled === true,
+      accessToken: config.accessToken || this.config.accessToken
+    };
+    fs__namespace.writeFileSync(this.configPath, JSON.stringify(this.config, null, 2));
+    if (this.server.isRunning()) await this.server.stop();
+    this.server = new A2AServer(this.config, this.dataDir);
+    this.server.on("log", (entry) => this.emit("log", entry));
+    this.server.on("taskComplete", (task) => this.emit("taskComplete", task));
+    if (this.config.enabled) await this.server.start();
   }
   async start() {
     if (!this.config.enabled) return;
@@ -1555,8 +1565,8 @@ class A2AManager extends events.EventEmitter {
     ).slice(0, 200);
   }
   /** Discover a remote agent's Agent Card */
-  async discoverAgent(url2) {
-    return this.client.discoverAgent(url2);
+  async discoverAgent(url2, accessToken) {
+    return this.client.discoverAgent(url2, accessToken);
   }
   /** Delegate a task to a named remote agent */
   async delegateTask(agentName, prompt, skill, onStatusUpdate) {
@@ -1577,7 +1587,13 @@ class A2AManager extends events.EventEmitter {
     if (this.outboundLogs.length > 200) this.outboundLogs.pop();
     this.emit("log", logEntry);
     try {
-      const task = await this.client.sendTask(agentConfig.url, prompt, skill, onStatusUpdate);
+      const task = await this.client.sendTask(
+        agentConfig.url,
+        prompt,
+        agentConfig.accessToken,
+        skill,
+        onStatusUpdate
+      );
       logEntry.status = task.status.state;
       logEntry.result = task.artifacts?.[0]?.parts?.[0]?.text?.slice(0, 500);
       logEntry.finishedAt = now();
@@ -1678,6 +1694,46 @@ data: ${data}
 
 `;
 }
+function isWithinDirectory(root, target) {
+  const relative = path__namespace.relative(root, target);
+  return relative === "" || relative !== ".." && !relative.startsWith(`..${path__namespace.sep}`) && !path__namespace.isAbsolute(relative);
+}
+function resolveWorkspacePath(root, requestedPath, allowMissing = false) {
+  if (!requestedPath || typeof requestedPath !== "string") {
+    throw new Error("A file path is required");
+  }
+  const realRoot = fs__namespace.realpathSync(root);
+  const candidate = path__namespace.resolve(realRoot, requestedPath);
+  if (!isWithinDirectory(realRoot, candidate)) {
+    throw new Error("Path must be within the project root");
+  }
+  try {
+    const realCandidate = fs__namespace.realpathSync(candidate);
+    if (!isWithinDirectory(realRoot, realCandidate)) {
+      throw new Error("Path must be within the project root");
+    }
+    return realCandidate;
+  } catch (error) {
+    if (!allowMissing || error.code !== "ENOENT") throw error;
+    let existingPath = candidate;
+    while (true) {
+      try {
+        fs__namespace.lstatSync(existingPath);
+        break;
+      } catch (ancestorError) {
+        if (ancestorError.code !== "ENOENT") throw ancestorError;
+        const parentPath = path__namespace.dirname(existingPath);
+        if (parentPath === existingPath) throw ancestorError;
+        existingPath = parentPath;
+      }
+    }
+    const realExistingPath = fs__namespace.realpathSync(existingPath);
+    if (!isWithinDirectory(realRoot, realExistingPath)) {
+      throw new Error("Path must be within the project root");
+    }
+    return candidate;
+  }
+}
 function walkDir(dir) {
   const IGNORE = /* @__PURE__ */ new Set(["node_modules", ".git", "dist", "out", ".next", "__pycache__", ".venv", "venv", ".DS_Store"]);
   const results = [];
@@ -1741,6 +1797,8 @@ class McpHostServer extends events.EventEmitter {
   }
   server = null;
   sessions = /* @__PURE__ */ new Map();
+  approveCommand = async () => false;
+  approveFileWrite = async () => false;
   // State callbacks — set by index.ts after construction
   getWorkspaceRoot = () => null;
   getOpenFile = () => null;
@@ -1748,12 +1806,18 @@ class McpHostServer extends events.EventEmitter {
   // ── Request handler ────────────────────────────────────────────────────────
   async handle(req, res) {
     const url2 = new URL(req.url || "/", `http://localhost:${this.config.port}`);
-    res.setHeader("Access-Control-Allow-Origin", "*");
-    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-    if (req.method === "OPTIONS") {
-      res.writeHead(204);
-      res.end();
+    if (req.headers.origin || req.method === "OPTIONS") {
+      res.writeHead(403, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "Cross-origin requests are not supported" }));
+      return;
+    }
+    const authorization = req.headers.authorization;
+    const expectedAuthorization = `Bearer ${this.config.accessToken}`;
+    const authorizationBuffer = Buffer.from(typeof authorization === "string" ? authorization : "");
+    const expectedBuffer = Buffer.from(expectedAuthorization);
+    if (authorizationBuffer.length !== expectedBuffer.length || !crypto.timingSafeEqual(authorizationBuffer, expectedBuffer)) {
+      res.writeHead(401, { "WWW-Authenticate": "Bearer", "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "Unauthorized" }));
       return;
     }
     if (req.method === "GET" && url2.pathname === "/sse") {
@@ -1849,18 +1913,22 @@ class McpHostServer extends events.EventEmitter {
       case "read_file": {
         if (!root) throw new Error("No project folder is open in the IDE");
         const filePath = args.path;
-        const abs = path__namespace.isAbsolute(filePath) ? filePath : path__namespace.join(root, filePath);
-        if (!abs.startsWith(root)) throw new Error("Path must be within the project root");
+        const abs = resolveWorkspacePath(root, filePath);
         return fs__namespace.readFileSync(abs, "utf-8");
       }
       case "write_file": {
         if (!root) throw new Error("No project folder is open in the IDE");
         const filePath = args.path;
-        const abs = path__namespace.isAbsolute(filePath) ? filePath : path__namespace.join(root, filePath);
-        if (!abs.startsWith(root)) throw new Error("Path must be within the project root");
+        const content = args.content;
+        if (typeof content !== "string") throw new Error("File content must be a string");
+        const abs = resolveWorkspacePath(root, filePath, true);
+        if (!await this.approveFileWrite(abs, content)) {
+          throw new Error("File write was denied by the user");
+        }
         fs__namespace.mkdirSync(path__namespace.dirname(abs), { recursive: true });
-        fs__namespace.writeFileSync(abs, args.content, "utf-8");
-        this.emit("fileWritten", abs);
+        const verifiedPath = resolveWorkspacePath(root, abs, true);
+        fs__namespace.writeFileSync(verifiedPath, content, "utf-8");
+        this.emit("fileWritten", verifiedPath);
         return `File written: ${filePath}`;
       }
       case "list_files": {
@@ -1872,6 +1940,9 @@ class McpHostServer extends events.EventEmitter {
       case "run_command": {
         if (!root) throw new Error("No project folder is open in the IDE");
         const command = args.command;
+        if (!await this.approveCommand(command)) {
+          throw new Error("Command execution was denied by the user");
+        }
         const timeout = parseInt(args.timeout) || 6e4;
         try {
           const { stdout, stderr } = await execAsync$1(command, { cwd: root, timeout, encoding: "utf-8" });
@@ -1963,28 +2034,36 @@ class McpHostManager extends events.EventEmitter {
   config;
   loadConfig() {
     if (!fs__namespace.existsSync(this.dataDir)) fs__namespace.mkdirSync(this.dataDir, { recursive: true });
+    let savedConfig = {};
     if (fs__namespace.existsSync(this.configPath)) {
       try {
-        return JSON.parse(fs__namespace.readFileSync(this.configPath, "utf-8"));
+        savedConfig = JSON.parse(fs__namespace.readFileSync(this.configPath, "utf-8"));
       } catch {
       }
     }
-    const defaults = { port: 3101, enabled: true };
-    fs__namespace.writeFileSync(this.configPath, JSON.stringify(defaults, null, 2));
-    return defaults;
+    const config = {
+      port: savedConfig.port || 3101,
+      enabled: savedConfig.enabled === true,
+      accessToken: savedConfig.accessToken || crypto.randomBytes(32).toString("hex")
+    };
+    fs__namespace.writeFileSync(this.configPath, JSON.stringify(config, null, 2));
+    return config;
   }
-  saveConfig(cfg) {
-    this.config = cfg;
-    fs__namespace.writeFileSync(this.configPath, JSON.stringify(cfg, null, 2));
-    if (this.server.isRunning()) {
-      this.server.stop().then(() => {
-        this.server = this.buildServer();
-        if (cfg.enabled) this.server.start().catch(console.error);
-      });
-    }
+  async saveConfig(cfg) {
+    this.config = {
+      ...cfg,
+      enabled: cfg.enabled === true,
+      accessToken: cfg.accessToken || this.config.accessToken
+    };
+    fs__namespace.writeFileSync(this.configPath, JSON.stringify(this.config, null, 2));
+    if (this.server.isRunning()) await this.server.stop();
+    this.server = this.buildServer();
+    if (this.config.enabled) await this.server.start();
   }
   buildServer() {
     const s = new McpHostServer(this.config);
+    s.approveCommand = this.commandApprovalHandler;
+    s.approveFileWrite = this.fileWriteApprovalHandler;
     s.on("clientConnected", (id) => this.emit("clientConnected", id));
     s.on("clientDisconnected", (id) => this.emit("clientDisconnected", id));
     s.on("fileWritten", (p) => this.emit("fileWritten", p));
@@ -1992,6 +2071,16 @@ class McpHostManager extends events.EventEmitter {
     s.getOpenFile = this.server.getOpenFile;
     s.getActiveModel = this.server.getActiveModel;
     return s;
+  }
+  commandApprovalHandler = async () => false;
+  fileWriteApprovalHandler = async () => false;
+  setCommandApprovalHandler(handler) {
+    this.commandApprovalHandler = handler;
+    this.server.approveCommand = handler;
+  }
+  setFileWriteApprovalHandler(handler) {
+    this.fileWriteApprovalHandler = handler;
+    this.server.approveFileWrite = handler;
   }
   // Called by index.ts to keep the server aware of IDE state
   setWorkspaceRoot(root) {
@@ -2451,6 +2540,38 @@ const sessionsPath = path__namespace.join(dataDir, "sessions.json");
 const mcpManager = new McpManager(dataDir);
 const a2aManager = new A2AManager(dataDir);
 const mcpHostManager = new McpHostManager(dataDir);
+mcpHostManager.setCommandApprovalHandler(async (command) => {
+  const { response } = await electron.dialog.showMessageBox({
+    type: "warning",
+    title: "MCP command approval",
+    message: "An MCP client wants to run a command in the current project.",
+    detail: command,
+    buttons: ["Deny", "Run once"],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true
+  });
+  return response === 1;
+});
+mcpHostManager.setFileWriteApprovalHandler(async (filePath, content) => {
+  const maxPreviewLength = 1e3;
+  const preview = content.length > maxPreviewLength ? `${content.slice(0, maxPreviewLength)}
+... (preview truncated)` : content;
+  const { response } = await electron.dialog.showMessageBox({
+    type: "warning",
+    title: "MCP file write approval",
+    message: "An MCP client wants to create or overwrite a file in the current project.",
+    detail: `Path: ${filePath}
+
+Content preview:
+${preview}`,
+    buttons: ["Deny", "Write once"],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true
+  });
+  return response === 1;
+});
 electron.ipcMain.handle("ollama-tags", async () => {
   return new Promise((resolve) => {
     const req = http__namespace.get("http://127.0.0.1:11434/api/tags", { timeout: 5e3 }, (res) => {
@@ -2802,15 +2923,15 @@ electron.ipcMain.handle("a2a-get-status", () => {
 electron.ipcMain.handle("a2a-get-config", () => {
   return a2aManager.config;
 });
-electron.ipcMain.handle("a2a-save-config", (_e, config) => {
-  a2aManager.saveConfig(config);
+electron.ipcMain.handle("a2a-save-config", async (_e, config) => {
+  await a2aManager.saveConfig(config);
   return true;
 });
 electron.ipcMain.handle("a2a-get-logs", () => {
   return a2aManager.getLogs();
 });
-electron.ipcMain.handle("a2a-discover-agent", async (_e, url2) => {
-  return a2aManager.discoverAgent(url2);
+electron.ipcMain.handle("a2a-discover-agent", async (_e, url2, accessToken) => {
+  return a2aManager.discoverAgent(url2, accessToken);
 });
 electron.ipcMain.handle("a2a-delegate-task", async (_e, agentName, prompt, skill) => {
   return a2aManager.delegateTask(agentName, prompt, skill);
@@ -2821,8 +2942,8 @@ electron.ipcMain.handle("mcp-host-get-status", () => {
 electron.ipcMain.handle("mcp-host-get-config", () => {
   return mcpHostManager.config;
 });
-electron.ipcMain.handle("mcp-host-save-config", (_e, config) => {
-  mcpHostManager.saveConfig(config);
+electron.ipcMain.handle("mcp-host-save-config", async (_e, config) => {
+  await mcpHostManager.saveConfig(config);
   return true;
 });
 const modelRouter = new ModelRouter();

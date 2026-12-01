@@ -858,8 +858,8 @@ ipcMain.handle('a2a-get-logs', () => {
   return a2aManager.getLogs()
 })
 
-ipcMain.handle('a2a-discover-agent', async (_e, url: string) => {
-  return a2aManager.discoverAgent(url)
+ipcMain.handle('a2a-discover-agent', async (_e, url: string, accessToken: string) => {
+  return a2aManager.discoverAgent(url, accessToken)
 })
 
 ipcMain.handle('a2a-delegate-task', async (_e, agentName: string, prompt: string, skill?: string) => {

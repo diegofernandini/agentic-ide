@@ -42,6 +42,7 @@ export interface A2AConfig {
 export interface RemoteAgentConfig {
   name: string
   url: string                                  // base URL, e.g. http://192.168.1.5:3100
+  accessToken: string
   description?: string
   disabled?: boolean
 }
@@ -447,11 +448,13 @@ export class A2AClient {
   constructor(private config: A2AConfig) {}
 
   /** Fetch the Agent Card from a remote agent */
-  async discoverAgent(baseUrl: string): Promise<AgentCard> {
+  async discoverAgent(baseUrl: string, accessToken: string): Promise<AgentCard> {
     const url = new URL('/.well-known/agent.json', baseUrl)
     const mod = url.protocol === 'https:' ? https : http
     return new Promise((resolve, reject) => {
-      mod.get(url.toString(), res => {
+      mod.get(url.toString(), {
+        headers: { Authorization: `Bearer ${accessToken}` }
+      }, res => {
         let data = ''
         res.on('data', c => { data += c })
         res.on('end', () => {
@@ -470,6 +473,7 @@ export class A2AClient {
   async sendTask(
     agentUrl: string,
     prompt: string,
+    accessToken: string,
     skill?: string,
     onStatusUpdate?: (task: A2ATask) => void
   ): Promise<A2ATask> {
@@ -486,7 +490,7 @@ export class A2AClient {
     }
 
     // Send task
-    const sendResult = await this.postRpc(agentUrl, payload)
+    const sendResult = await this.postRpc(agentUrl, payload, accessToken)
     let task: A2ATask = sendResult.result
 
     // Poll until terminal state
@@ -501,7 +505,7 @@ export class A2AClient {
       await new Promise(r => setTimeout(r, POLL_INTERVAL))
       const getResult = await this.postRpc(agentUrl, {
         jsonrpc: '2.0', id: 2, method: 'tasks/get', params: { id: taskId }
-      })
+      }, accessToken)
       task = getResult.result
       if (onStatusUpdate) onStatusUpdate(task)
       polls++
@@ -510,7 +514,7 @@ export class A2AClient {
     return task
   }
 
-  private postRpc(baseUrl: string, payload: any): Promise<any> {
+  private postRpc(baseUrl: string, payload: any, accessToken: string): Promise<any> {
     const url = new URL('/a2a', baseUrl)
     const mod = url.protocol === 'https:' ? https : http
     const body = JSON.stringify(payload)
@@ -520,7 +524,8 @@ export class A2AClient {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Content-Length': Buffer.byteLength(body)
+          'Content-Length': Buffer.byteLength(body),
+          Authorization: `Bearer ${accessToken}`
         },
         timeout: 30000
       }, res => {
@@ -622,8 +627,8 @@ export class A2AManager extends EventEmitter {
   }
 
   /** Discover a remote agent's Agent Card */
-  async discoverAgent(url: string): Promise<AgentCard> {
-    return this.client.discoverAgent(url)
+  async discoverAgent(url: string, accessToken: string): Promise<AgentCard> {
+    return this.client.discoverAgent(url, accessToken)
   }
 
   /** Delegate a task to a named remote agent */
@@ -652,7 +657,13 @@ export class A2AManager extends EventEmitter {
     this.emit('log', logEntry)
 
     try {
-      const task = await this.client.sendTask(agentConfig.url, prompt, skill, onStatusUpdate)
+      const task = await this.client.sendTask(
+        agentConfig.url,
+        prompt,
+        agentConfig.accessToken,
+        skill,
+        onStatusUpdate
+      )
       logEntry.status = task.status.state as TaskStatus
       logEntry.result = task.artifacts?.[0]?.parts?.[0]?.text?.slice(0, 500)
       logEntry.finishedAt = now()
