@@ -832,8 +832,8 @@ ipcMain.handle('a2a-get-config', () => {
   return a2aManager.config
 })
 
-ipcMain.handle('a2a-save-config', (_e, config) => {
-  a2aManager.saveConfig(config)
+ipcMain.handle('a2a-save-config', async (_e, config) => {
+  await a2aManager.saveConfig(config)
   return true
 })
 

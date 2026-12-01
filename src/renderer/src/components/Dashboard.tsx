@@ -1621,8 +1621,8 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                 {[
                   { label: 'Port', value: a2aStatus?.port ?? 3100 },
                   { label: 'Default Model', value: a2aStatus?.defaultModel ?? 'llama3.1:latest' },
-                  { label: 'Agent Card', value: `http://localhost:${a2aStatus?.port ?? 3100}/.well-known/agent.json` },
-                  { label: 'RPC Endpoint', value: `http://localhost:${a2aStatus?.port ?? 3100}/a2a` }
+                  { label: 'Agent Card', value: `http://127.0.0.1:${a2aStatus?.port ?? 3100}/.well-known/agent.json` },
+                  { label: 'RPC Endpoint', value: `http://127.0.0.1:${a2aStatus?.port ?? 3100}/a2a` }
                 ].map(({ label, value }) => (
                   <div key={label} style={{ background: 'rgba(0,0,0,0.2)', borderRadius: '8px', padding: '12px' }}>
                     <div style={{ fontSize: '10px', color: '#666', textTransform: 'uppercase', fontWeight: 600, marginBottom: '4px' }}>{label}</div>
@@ -1630,6 +1630,54 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                   </div>
                 ))}
               </div>
+            </div>
+
+            {/* A2A Server Access */}
+            <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '12px', padding: '20px' }}>
+              <h2 style={{ fontSize: '15px', color: '#fff', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', margin: '0 0 16px 0' }}>
+                <Settings size={15} style={{ color: '#888' }} />
+                Server Access
+              </h2>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', alignItems: 'end', marginBottom: '14px' }}>
+                <div>
+                  <label style={{ fontSize: '11px', color: '#888', fontWeight: 600, textTransform: 'uppercase', display: 'block', marginBottom: '6px' }}>Port</label>
+                  <input
+                    type="number"
+                    defaultValue={a2aConfig?.port ?? 3100}
+                    onBlur={async e => {
+                      const port = parseInt(e.target.value)
+                      if (!port || port < 1024 || port > 65535 || !a2aConfig) return
+                      const newConfig = { ...a2aConfig, port }
+                      await (window.api as any).a2aSaveConfig(newConfig)
+                      setA2aConfig(newConfig)
+                    }}
+                    style={{ width: '100%', padding: '7px 10px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '6px', color: '#fff', fontSize: '12px', boxSizing: 'border-box' }}
+                  />
+                </div>
+                <label style={{ fontSize: '13px', color: '#ccc', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <input
+                    type="checkbox"
+                    checked={a2aConfig?.enabled ?? false}
+                    onChange={async e => {
+                      if (!a2aConfig) return
+                      const newConfig = { ...a2aConfig, enabled: e.target.checked }
+                      await (window.api as any).a2aSaveConfig(newConfig)
+                      setA2aConfig(newConfig)
+                    }}
+                  />
+                  Enable A2A Server
+                </label>
+              </div>
+              <p style={{ fontSize: '12px', color: '#999', margin: '0 0 8px', lineHeight: 1.5 }}>
+                The server listens on localhost only, requires this bearer token, and rejects browser cross-origin requests. Keep the token private.
+              </p>
+              <pre style={{ margin: 0, padding: '12px', background: 'rgba(0,0,0,0.3)', borderRadius: '6px', color: '#d4d4d4', fontSize: '12px', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
+                {JSON.stringify({
+                  headers: {
+                    Authorization: `Bearer ${a2aConfig?.accessToken ?? '<access-token>'}`
+                  }
+                }, null, 2)}
+              </pre>
             </div>
 
             {/* Skill → Model Routing */}

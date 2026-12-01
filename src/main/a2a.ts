@@ -21,6 +21,7 @@ import * as http from 'http'
 import * as https from 'https'
 import * as fs from 'fs'
 import * as path from 'path'
+import { randomBytes, timingSafeEqual } from 'crypto'
 import { URL } from 'url'
 import { EventEmitter } from 'events'
 import { ModelRouter } from './model-router'
@@ -35,6 +36,7 @@ export interface A2AConfig {
   skillModelMap: Record<string, string>        // skill tag → Ollama model name
   remoteAgents: RemoteAgentConfig[]            // known remote agents to delegate to
   enabled: boolean
+  accessToken: string
 }
 
 export interface RemoteAgentConfig {
@@ -167,10 +169,7 @@ function jsonResponse(res: http.ServerResponse, status: number, body: any) {
   const json = JSON.stringify(body)
   res.writeHead(status, {
     'Content-Type': 'application/json',
-    'Content-Length': Buffer.byteLength(json),
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type'
+    'Content-Length': Buffer.byteLength(json)
   })
   res.end(json)
 }
@@ -280,14 +279,22 @@ export class A2AServer extends EventEmitter {
   private async handleRequest(req: http.IncomingMessage, res: http.ServerResponse) {
     const url = new URL(req.url || '/', `http://localhost:${this.config.port}`)
 
-    // CORS preflight
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204, {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type'
-      })
-      res.end()
+    if (req.headers.origin || req.method === 'OPTIONS') {
+      res.writeHead(403, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ error: 'Cross-origin requests are not supported' }))
+      return
+    }
+
+    const authorization = req.headers.authorization
+    const expectedAuthorization = `Bearer ${this.config.accessToken}`
+    const authorizationBuffer = Buffer.from(typeof authorization === 'string' ? authorization : '')
+    const expectedBuffer = Buffer.from(expectedAuthorization)
+    if (
+      authorizationBuffer.length !== expectedBuffer.length ||
+      !timingSafeEqual(authorizationBuffer, expectedBuffer)
+    ) {
+      res.writeHead(401, { 'WWW-Authenticate': 'Bearer', 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ error: 'Unauthorized' }))
       return
     }
 
@@ -558,31 +565,34 @@ export class A2AManager extends EventEmitter {
 
   private loadConfig(): A2AConfig {
     if (!fs.existsSync(this.dataDir)) fs.mkdirSync(this.dataDir, { recursive: true })
+    let savedConfig: Partial<A2AConfig> = {}
     if (fs.existsSync(this.configPath)) {
-      try { return JSON.parse(fs.readFileSync(this.configPath, 'utf-8')) } catch {}
+      try { savedConfig = JSON.parse(fs.readFileSync(this.configPath, 'utf-8')) } catch {}
     }
-    const defaults: A2AConfig = {
-      port: 3100,
-      defaultModel: 'llama3.1:latest',
-      skillModelMap: DEFAULT_SKILL_MODEL_MAP,
-      remoteAgents: [],
-      enabled: true
+    const config: A2AConfig = {
+      port: savedConfig.port || 3100,
+      defaultModel: savedConfig.defaultModel || 'llama3.1:latest',
+      skillModelMap: savedConfig.skillModelMap || DEFAULT_SKILL_MODEL_MAP,
+      remoteAgents: Array.isArray(savedConfig.remoteAgents) ? savedConfig.remoteAgents : [],
+      enabled: Boolean(savedConfig.accessToken) && savedConfig.enabled === true,
+      accessToken: savedConfig.accessToken || randomBytes(32).toString('hex')
     }
-    fs.writeFileSync(this.configPath, JSON.stringify(defaults, null, 2))
-    return defaults
+    fs.writeFileSync(this.configPath, JSON.stringify(config, null, 2))
+    return config
   }
 
-  saveConfig(config: A2AConfig) {
-    this.config = config
-    fs.writeFileSync(this.configPath, JSON.stringify(config, null, 2))
-    // Restart server if running to pick up new port/model settings
-    if (this.server.isRunning()) {
-      this.server.stop().then(() => {
-        this.server = new A2AServer(this.config, this.dataDir)
-        this.server.on('log', (e: A2ATaskLog) => this.emit('log', e))
-        if (this.config.enabled) this.server.start().catch(console.error)
-      })
+  async saveConfig(config: A2AConfig): Promise<void> {
+    this.config = {
+      ...config,
+      enabled: config.enabled === true,
+      accessToken: config.accessToken || this.config.accessToken
     }
+    fs.writeFileSync(this.configPath, JSON.stringify(this.config, null, 2))
+    if (this.server.isRunning()) await this.server.stop()
+    this.server = new A2AServer(this.config, this.dataDir)
+    this.server.on('log', (entry: A2ATaskLog) => this.emit('log', entry))
+    this.server.on('taskComplete', (task: A2ATask) => this.emit('taskComplete', task))
+    if (this.config.enabled) await this.server.start()
   }
 
   async start() {

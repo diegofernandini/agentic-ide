@@ -69,12 +69,12 @@ The app also provides an MCP host for external clients. It is disabled by defaul
 
 ## Agent-to-Agent (A2A)
 
-The A2A panel lets you discover remote agents, configure agents, delegate tasks, and inspect task results and logs. By default, the local agent endpoint uses port `3100`:
+The A2A panel lets you discover remote agents, configure agents, delegate tasks, and inspect task results and logs. The local A2A server is disabled by default; enable it from the panel's **Server Access** section. It listens on `127.0.0.1` and requires the generated bearer token shown there for both the Agent Card and task endpoints. Browser cross-origin requests are rejected:
 
-- Agent Card: `http://localhost:3100/.well-known/agent.json`
-- JSON-RPC endpoint: `http://localhost:3100/a2a`
+- Agent Card: `http://127.0.0.1:3100/.well-known/agent.json`
+- JSON-RPC endpoint: `http://127.0.0.1:3100/a2a`
 
-Incoming tasks are handled with Ollama. Model selection can use the task skill and the configured skill-to-model mapping.
+Include `Authorization: Bearer <token>` when connecting an A2A client. Keep the token private. Incoming tasks are handled with Ollama. Model selection can use the task skill and the configured skill-to-model mapping.
 
 ## Development
 
