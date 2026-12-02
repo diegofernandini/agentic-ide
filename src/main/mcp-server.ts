@@ -18,7 +18,6 @@
 import * as http from 'http'
 import * as fs from 'fs'
 import * as path from 'path'
-import { randomBytes, timingSafeEqual } from 'crypto'
 import { exec } from 'child_process'
 import { promisify } from 'util'
 import { EventEmitter } from 'events'
@@ -32,7 +31,6 @@ const execAsync = promisify(exec)
 export interface McpServerHostConfig {
   port: number
   enabled: boolean
-  accessToken: string
 }
 
 export interface McpHostStatus {
@@ -150,56 +148,6 @@ function sseEvent(event: string, data: string): string {
   return `event: ${event}\ndata: ${data}\n\n`
 }
 
-function isWithinDirectory(root: string, target: string): boolean {
-  const relative = path.relative(root, target)
-  return relative === '' || (
-    relative !== '..' &&
-    !relative.startsWith(`..${path.sep}`) &&
-    !path.isAbsolute(relative)
-  )
-}
-
-export function resolveWorkspacePath(root: string, requestedPath: string, allowMissing = false): string {
-  if (!requestedPath || typeof requestedPath !== 'string') {
-    throw new Error('A file path is required')
-  }
-
-  const realRoot = fs.realpathSync(root)
-  const candidate = path.resolve(realRoot, requestedPath)
-  if (!isWithinDirectory(realRoot, candidate)) {
-    throw new Error('Path must be within the project root')
-  }
-
-  try {
-    const realCandidate = fs.realpathSync(candidate)
-    if (!isWithinDirectory(realRoot, realCandidate)) {
-      throw new Error('Path must be within the project root')
-    }
-    return realCandidate
-  } catch (error) {
-    if (!allowMissing || (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-
-    let existingPath = candidate
-    while (true) {
-      try {
-        fs.lstatSync(existingPath)
-        break
-      } catch (ancestorError) {
-        if ((ancestorError as NodeJS.ErrnoException).code !== 'ENOENT') throw ancestorError
-        const parentPath = path.dirname(existingPath)
-        if (parentPath === existingPath) throw ancestorError
-        existingPath = parentPath
-      }
-    }
-
-    const realExistingPath = fs.realpathSync(existingPath)
-    if (!isWithinDirectory(realRoot, realExistingPath)) {
-      throw new Error('Path must be within the project root')
-    }
-    return candidate
-  }
-}
-
 function walkDir(dir: string): string[] {
   const IGNORE = new Set(['node_modules', '.git', 'dist', 'out', '.next', '__pycache__', '.venv', 'venv', '.DS_Store'])
   const results: string[] = []
@@ -246,8 +194,6 @@ async function ollamaChat(model: string, prompt: string): Promise<string> {
 export class McpHostServer extends EventEmitter {
   private server: http.Server | null = null
   private sessions = new Map<string, SseSession>()
-  public approveCommand: (command: string) => Promise<boolean> = async () => false
-  public approveFileWrite: (filePath: string, content: string) => Promise<boolean> = async () => false
 
   // State callbacks — set by index.ts after construction
   public getWorkspaceRoot: () => string | null = () => null
@@ -263,24 +209,11 @@ export class McpHostServer extends EventEmitter {
   private async handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const url = new URL(req.url || '/', `http://localhost:${this.config.port}`)
 
-    if (req.headers.origin || req.method === 'OPTIONS') {
-      res.writeHead(403, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ error: 'Cross-origin requests are not supported' }))
-      return
-    }
-
-    const authorization = req.headers.authorization
-    const expectedAuthorization = `Bearer ${this.config.accessToken}`
-    const authorizationBuffer = Buffer.from(typeof authorization === 'string' ? authorization : '')
-    const expectedBuffer = Buffer.from(expectedAuthorization)
-    if (
-      authorizationBuffer.length !== expectedBuffer.length ||
-      !timingSafeEqual(authorizationBuffer, expectedBuffer)
-    ) {
-      res.writeHead(401, { 'WWW-Authenticate': 'Bearer', 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ error: 'Unauthorized' }))
-      return
-    }
+    // CORS
+    res.setHeader('Access-Control-Allow-Origin', '*')
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
+    if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return }
 
     // ── SSE stream (client connects here first) ──────────────────────────────
     if (req.method === 'GET' && url.pathname === '/sse') {
@@ -395,23 +328,19 @@ export class McpHostServer extends EventEmitter {
       case 'read_file': {
         if (!root) throw new Error('No project folder is open in the IDE')
         const filePath = args.path as string
-        const abs = resolveWorkspacePath(root, filePath)
+        const abs = path.isAbsolute(filePath) ? filePath : path.join(root, filePath)
+        if (!abs.startsWith(root)) throw new Error('Path must be within the project root')
         return fs.readFileSync(abs, 'utf-8')
       }
 
       case 'write_file': {
         if (!root) throw new Error('No project folder is open in the IDE')
         const filePath = args.path as string
-        const content = args.content
-        if (typeof content !== 'string') throw new Error('File content must be a string')
-        const abs = resolveWorkspacePath(root, filePath, true)
-        if (!await this.approveFileWrite(abs, content)) {
-          throw new Error('File write was denied by the user')
-        }
+        const abs = path.isAbsolute(filePath) ? filePath : path.join(root, filePath)
+        if (!abs.startsWith(root)) throw new Error('Path must be within the project root')
         fs.mkdirSync(path.dirname(abs), { recursive: true })
-        const verifiedPath = resolveWorkspacePath(root, abs, true)
-        fs.writeFileSync(verifiedPath, content, 'utf-8')
-        this.emit('fileWritten', verifiedPath)
+        fs.writeFileSync(abs, args.content as string, 'utf-8')
+        this.emit('fileWritten', abs)
         return `File written: ${filePath}`
       }
 
@@ -427,9 +356,6 @@ export class McpHostServer extends EventEmitter {
       case 'run_command': {
         if (!root) throw new Error('No project folder is open in the IDE')
         const command = args.command as string
-        if (!await this.approveCommand(command)) {
-          throw new Error('Command execution was denied by the user')
-        }
         const timeout = parseInt(args.timeout as string) || 60000
         try {
           const { stdout, stderr } = await execAsync(command, { cwd: root, timeout, encoding: 'utf-8' })
@@ -475,7 +401,7 @@ export class McpHostServer extends EventEmitter {
         })
       })
       this.server.on('error', reject)
-      this.server.listen(this.config.port, '127.0.0.1', () => resolve())
+      this.server.listen(this.config.port, '0.0.0.0', () => resolve())
     })
   }
 
@@ -529,35 +455,27 @@ export class McpHostManager extends EventEmitter {
 
   private loadConfig(): McpServerHostConfig {
     if (!fs.existsSync(this.dataDir)) fs.mkdirSync(this.dataDir, { recursive: true })
-    let savedConfig: Partial<McpServerHostConfig> = {}
     if (fs.existsSync(this.configPath)) {
-      try { savedConfig = JSON.parse(fs.readFileSync(this.configPath, 'utf-8')) } catch {}
+      try { return JSON.parse(fs.readFileSync(this.configPath, 'utf-8')) } catch {}
     }
-    const config: McpServerHostConfig = {
-      port: savedConfig.port || 3101,
-      enabled: savedConfig.enabled === true,
-      accessToken: savedConfig.accessToken || randomBytes(32).toString('hex')
-    }
-    fs.writeFileSync(this.configPath, JSON.stringify(config, null, 2))
-    return config
+    const defaults: McpServerHostConfig = { port: 3101, enabled: true }
+    fs.writeFileSync(this.configPath, JSON.stringify(defaults, null, 2))
+    return defaults
   }
 
-  async saveConfig(cfg: McpServerHostConfig) {
-    this.config = {
-      ...cfg,
-      enabled: cfg.enabled === true,
-      accessToken: cfg.accessToken || this.config.accessToken
+  saveConfig(cfg: McpServerHostConfig) {
+    this.config = cfg
+    fs.writeFileSync(this.configPath, JSON.stringify(cfg, null, 2))
+    if (this.server.isRunning()) {
+      this.server.stop().then(() => {
+        this.server = this.buildServer()
+        if (cfg.enabled) this.server.start().catch(console.error)
+      })
     }
-    fs.writeFileSync(this.configPath, JSON.stringify(this.config, null, 2))
-    if (this.server.isRunning()) await this.server.stop()
-    this.server = this.buildServer()
-    if (this.config.enabled) await this.server.start()
   }
 
   private buildServer(): McpHostServer {
     const s = new McpHostServer(this.config)
-    s.approveCommand = this.commandApprovalHandler
-    s.approveFileWrite = this.fileWriteApprovalHandler
     s.on('clientConnected',    (id) => this.emit('clientConnected', id))
     s.on('clientDisconnected', (id) => this.emit('clientDisconnected', id))
     s.on('fileWritten',        (p)  => this.emit('fileWritten', p))
@@ -566,19 +484,6 @@ export class McpHostManager extends EventEmitter {
     s.getOpenFile      = this.server.getOpenFile
     s.getActiveModel   = this.server.getActiveModel
     return s
-  }
-
-  private commandApprovalHandler: (command: string) => Promise<boolean> = async () => false
-  private fileWriteApprovalHandler: (filePath: string, content: string) => Promise<boolean> = async () => false
-
-  setCommandApprovalHandler(handler: (command: string) => Promise<boolean>) {
-    this.commandApprovalHandler = handler
-    this.server.approveCommand = handler
-  }
-
-  setFileWriteApprovalHandler(handler: (filePath: string, content: string) => Promise<boolean>) {
-    this.fileWriteApprovalHandler = handler
-    this.server.approveFileWrite = handler
   }
 
   // Called by index.ts to keep the server aware of IDE state

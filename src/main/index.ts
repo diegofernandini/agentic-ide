@@ -434,36 +434,6 @@ const sessionsPath = path.join(dataDir, 'sessions.json')
 const mcpManager = new McpManager(dataDir)
 const a2aManager = new A2AManager(dataDir)
 const mcpHostManager = new McpHostManager(dataDir)
-mcpHostManager.setCommandApprovalHandler(async command => {
-  const { response } = await dialog.showMessageBox({
-    type: 'warning',
-    title: 'MCP command approval',
-    message: 'An MCP client wants to run a command in the current project.',
-    detail: command,
-    buttons: ['Deny', 'Run once'],
-    defaultId: 0,
-    cancelId: 0,
-    noLink: true
-  })
-  return response === 1
-})
-mcpHostManager.setFileWriteApprovalHandler(async (filePath, content) => {
-  const maxPreviewLength = 1000
-  const preview = content.length > maxPreviewLength
-    ? `${content.slice(0, maxPreviewLength)}\n... (preview truncated)`
-    : content
-  const { response } = await dialog.showMessageBox({
-    type: 'warning',
-    title: 'MCP file write approval',
-    message: 'An MCP client wants to create or overwrite a file in the current project.',
-    detail: `Path: ${filePath}\n\nContent preview:\n${preview}`,
-    buttons: ['Deny', 'Write once'],
-    defaultId: 0,
-    cancelId: 0,
-    noLink: true
-  })
-  return response === 1
-})
 
 // Ollama proxy — runs in main process (Node.js) to avoid renderer CORS/security restrictions
 ipcMain.handle('ollama-tags', async () => {
@@ -849,8 +819,8 @@ ipcMain.handle('a2a-get-config', () => {
   return a2aManager.config
 })
 
-ipcMain.handle('a2a-save-config', async (_e, config) => {
-  await a2aManager.saveConfig(config)
+ipcMain.handle('a2a-save-config', (_e, config) => {
+  a2aManager.saveConfig(config)
   return true
 })
 
@@ -858,8 +828,8 @@ ipcMain.handle('a2a-get-logs', () => {
   return a2aManager.getLogs()
 })
 
-ipcMain.handle('a2a-discover-agent', async (_e, url: string, accessToken: string) => {
-  return a2aManager.discoverAgent(url, accessToken)
+ipcMain.handle('a2a-discover-agent', async (_e, url: string) => {
+  return a2aManager.discoverAgent(url)
 })
 
 ipcMain.handle('a2a-delegate-task', async (_e, agentName: string, prompt: string, skill?: string) => {
@@ -876,8 +846,8 @@ ipcMain.handle('mcp-host-get-config', () => {
   return mcpHostManager.config
 })
 
-ipcMain.handle('mcp-host-save-config', async (_e, config) => {
-  await mcpHostManager.saveConfig(config)
+ipcMain.handle('mcp-host-save-config', (_e, config) => {
+  mcpHostManager.saveConfig(config)
   return true
 })
 

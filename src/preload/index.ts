@@ -69,8 +69,7 @@ contextBridge.exposeInMainWorld('api', {
   a2aGetConfig: () => ipcRenderer.invoke('a2a-get-config'),
   a2aSaveConfig: (config: any) => ipcRenderer.invoke('a2a-save-config', config),
   a2aGetLogs: () => ipcRenderer.invoke('a2a-get-logs'),
-  a2aDiscoverAgent: (url: string, accessToken: string) =>
-    ipcRenderer.invoke('a2a-discover-agent', url, accessToken),
+  a2aDiscoverAgent: (url: string) => ipcRenderer.invoke('a2a-discover-agent', url),
   a2aDelegateTask: (agentName: string, prompt: string, skill?: string) =>
     ipcRenderer.invoke('a2a-delegate-task', agentName, prompt, skill),
   // ── MCP Host Server ───────────────────────────────────────────────────────

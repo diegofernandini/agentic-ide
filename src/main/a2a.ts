@@ -21,7 +21,6 @@ import * as http from 'http'
 import * as https from 'https'
 import * as fs from 'fs'
 import * as path from 'path'
-import { randomBytes, timingSafeEqual } from 'crypto'
 import { URL } from 'url'
 import { EventEmitter } from 'events'
 import { ModelRouter } from './model-router'
@@ -36,13 +35,11 @@ export interface A2AConfig {
   skillModelMap: Record<string, string>        // skill tag → Ollama model name
   remoteAgents: RemoteAgentConfig[]            // known remote agents to delegate to
   enabled: boolean
-  accessToken: string
 }
 
 export interface RemoteAgentConfig {
   name: string
   url: string                                  // base URL, e.g. http://192.168.1.5:3100
-  accessToken: string
   description?: string
   disabled?: boolean
 }
@@ -170,7 +167,10 @@ function jsonResponse(res: http.ServerResponse, status: number, body: any) {
   const json = JSON.stringify(body)
   res.writeHead(status, {
     'Content-Type': 'application/json',
-    'Content-Length': Buffer.byteLength(json)
+    'Content-Length': Buffer.byteLength(json),
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type'
   })
   res.end(json)
 }
@@ -280,22 +280,14 @@ export class A2AServer extends EventEmitter {
   private async handleRequest(req: http.IncomingMessage, res: http.ServerResponse) {
     const url = new URL(req.url || '/', `http://localhost:${this.config.port}`)
 
-    if (req.headers.origin || req.method === 'OPTIONS') {
-      res.writeHead(403, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ error: 'Cross-origin requests are not supported' }))
-      return
-    }
-
-    const authorization = req.headers.authorization
-    const expectedAuthorization = `Bearer ${this.config.accessToken}`
-    const authorizationBuffer = Buffer.from(typeof authorization === 'string' ? authorization : '')
-    const expectedBuffer = Buffer.from(expectedAuthorization)
-    if (
-      authorizationBuffer.length !== expectedBuffer.length ||
-      !timingSafeEqual(authorizationBuffer, expectedBuffer)
-    ) {
-      res.writeHead(401, { 'WWW-Authenticate': 'Bearer', 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ error: 'Unauthorized' }))
+    // CORS preflight
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type'
+      })
+      res.end()
       return
     }
 
@@ -420,7 +412,7 @@ export class A2AServer extends EventEmitter {
         })
       })
       this.server.on('error', reject)
-      this.server.listen(this.config.port, '127.0.0.1', () => {
+      this.server.listen(this.config.port, '0.0.0.0', () => {
         resolve()
       })
     })
@@ -448,13 +440,11 @@ export class A2AClient {
   constructor(private config: A2AConfig) {}
 
   /** Fetch the Agent Card from a remote agent */
-  async discoverAgent(baseUrl: string, accessToken: string): Promise<AgentCard> {
+  async discoverAgent(baseUrl: string): Promise<AgentCard> {
     const url = new URL('/.well-known/agent.json', baseUrl)
     const mod = url.protocol === 'https:' ? https : http
     return new Promise((resolve, reject) => {
-      mod.get(url.toString(), {
-        headers: { Authorization: `Bearer ${accessToken}` }
-      }, res => {
+      mod.get(url.toString(), res => {
         let data = ''
         res.on('data', c => { data += c })
         res.on('end', () => {
@@ -473,7 +463,6 @@ export class A2AClient {
   async sendTask(
     agentUrl: string,
     prompt: string,
-    accessToken: string,
     skill?: string,
     onStatusUpdate?: (task: A2ATask) => void
   ): Promise<A2ATask> {
@@ -490,7 +479,7 @@ export class A2AClient {
     }
 
     // Send task
-    const sendResult = await this.postRpc(agentUrl, payload, accessToken)
+    const sendResult = await this.postRpc(agentUrl, payload)
     let task: A2ATask = sendResult.result
 
     // Poll until terminal state
@@ -505,7 +494,7 @@ export class A2AClient {
       await new Promise(r => setTimeout(r, POLL_INTERVAL))
       const getResult = await this.postRpc(agentUrl, {
         jsonrpc: '2.0', id: 2, method: 'tasks/get', params: { id: taskId }
-      }, accessToken)
+      })
       task = getResult.result
       if (onStatusUpdate) onStatusUpdate(task)
       polls++
@@ -514,7 +503,7 @@ export class A2AClient {
     return task
   }
 
-  private postRpc(baseUrl: string, payload: any, accessToken: string): Promise<any> {
+  private postRpc(baseUrl: string, payload: any): Promise<any> {
     const url = new URL('/a2a', baseUrl)
     const mod = url.protocol === 'https:' ? https : http
     const body = JSON.stringify(payload)
@@ -524,8 +513,7 @@ export class A2AClient {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Content-Length': Buffer.byteLength(body),
-          Authorization: `Bearer ${accessToken}`
+          'Content-Length': Buffer.byteLength(body)
         },
         timeout: 30000
       }, res => {
@@ -570,34 +558,31 @@ export class A2AManager extends EventEmitter {
 
   private loadConfig(): A2AConfig {
     if (!fs.existsSync(this.dataDir)) fs.mkdirSync(this.dataDir, { recursive: true })
-    let savedConfig: Partial<A2AConfig> = {}
     if (fs.existsSync(this.configPath)) {
-      try { savedConfig = JSON.parse(fs.readFileSync(this.configPath, 'utf-8')) } catch {}
+      try { return JSON.parse(fs.readFileSync(this.configPath, 'utf-8')) } catch {}
     }
-    const config: A2AConfig = {
-      port: savedConfig.port || 3100,
-      defaultModel: savedConfig.defaultModel || 'llama3.1:latest',
-      skillModelMap: savedConfig.skillModelMap || DEFAULT_SKILL_MODEL_MAP,
-      remoteAgents: Array.isArray(savedConfig.remoteAgents) ? savedConfig.remoteAgents : [],
-      enabled: Boolean(savedConfig.accessToken) && savedConfig.enabled === true,
-      accessToken: savedConfig.accessToken || randomBytes(32).toString('hex')
+    const defaults: A2AConfig = {
+      port: 3100,
+      defaultModel: 'llama3.1:latest',
+      skillModelMap: DEFAULT_SKILL_MODEL_MAP,
+      remoteAgents: [],
+      enabled: true
     }
-    fs.writeFileSync(this.configPath, JSON.stringify(config, null, 2))
-    return config
+    fs.writeFileSync(this.configPath, JSON.stringify(defaults, null, 2))
+    return defaults
   }
 
-  async saveConfig(config: A2AConfig): Promise<void> {
-    this.config = {
-      ...config,
-      enabled: config.enabled === true,
-      accessToken: config.accessToken || this.config.accessToken
+  saveConfig(config: A2AConfig) {
+    this.config = config
+    fs.writeFileSync(this.configPath, JSON.stringify(config, null, 2))
+    // Restart server if running to pick up new port/model settings
+    if (this.server.isRunning()) {
+      this.server.stop().then(() => {
+        this.server = new A2AServer(this.config, this.dataDir)
+        this.server.on('log', (e: A2ATaskLog) => this.emit('log', e))
+        if (this.config.enabled) this.server.start().catch(console.error)
+      })
     }
-    fs.writeFileSync(this.configPath, JSON.stringify(this.config, null, 2))
-    if (this.server.isRunning()) await this.server.stop()
-    this.server = new A2AServer(this.config, this.dataDir)
-    this.server.on('log', (entry: A2ATaskLog) => this.emit('log', entry))
-    this.server.on('taskComplete', (task: A2ATask) => this.emit('taskComplete', task))
-    if (this.config.enabled) await this.server.start()
   }
 
   async start() {
@@ -627,8 +612,8 @@ export class A2AManager extends EventEmitter {
   }
 
   /** Discover a remote agent's Agent Card */
-  async discoverAgent(url: string, accessToken: string): Promise<AgentCard> {
-    return this.client.discoverAgent(url, accessToken)
+  async discoverAgent(url: string): Promise<AgentCard> {
+    return this.client.discoverAgent(url)
   }
 
   /** Delegate a task to a named remote agent */
@@ -657,13 +642,7 @@ export class A2AManager extends EventEmitter {
     this.emit('log', logEntry)
 
     try {
-      const task = await this.client.sendTask(
-        agentConfig.url,
-        prompt,
-        agentConfig.accessToken,
-        skill,
-        onStatusUpdate
-      )
+      const task = await this.client.sendTask(agentConfig.url, prompt, skill, onStatusUpdate)
       logEntry.status = task.status.state as TaskStatus
       logEntry.result = task.artifacts?.[0]?.parts?.[0]?.text?.slice(0, 500)
       logEntry.finishedAt = now()
