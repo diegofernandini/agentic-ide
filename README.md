@@ -32,3 +32,12 @@ The agent writes files using this syntax in its response:
 ```
 
 The IDE detects this and writes the file automatically.
+
+## Agent controls
+
+Open the settings button beside Send to configure the agent loop and MCP tools:
+
+- **Maximum agent iterations** limits chained model turns for MCP tools and approved terminal commands (default: 10, maximum: 100).
+- **Require approval before MCP tools run** is enabled by default. Review each tool name and its arguments, then approve or deny the call before it executes.
+
+These settings are saved locally in the app.

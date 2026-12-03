@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react'
-import { Plus, History, Trash2, Paperclip, Send, Zap, Copy, FilePlus, FileDiff, CheckCircle2, RotateCcw, X, Bot, ClipboardList, Bug, Layers, MessageCircleQuestion, Database } from 'lucide-react'
+import { Plus, History, Trash2, Paperclip, Send, Zap, Copy, FilePlus, FileDiff, CheckCircle2, RotateCcw, X, Bot, ClipboardList, Bug, Layers, MessageCircleQuestion, Database, Settings2 } from 'lucide-react'
 import { filterMcpToolsForIntent } from './mcpToolFiltering'
 import { buildMcpToolGuidance } from './mcpToolGuidance'
 import { parsePlainTextToolCalls } from './ollamaToolCallParsing'
@@ -7,6 +7,7 @@ import { parsePlainTextToolCalls } from './ollamaToolCallParsing'
 interface ExecuteAction {
   command: string
   status: 'pending' | 'running' | 'completed' | 'error'
+  iteration?: number
   output?: string
   error?: string
 }
@@ -36,6 +37,22 @@ interface WriteAction {
   error?: string
 }
 
+interface PendingMcpCall {
+  toolCall: any
+  serverName: string
+  toolName: string
+  args: any
+  status: 'pending' | 'running' | 'completed'
+  result?: string
+}
+
+interface PendingMcpBatch {
+  sessionId: string
+  calls: PendingMcpCall[]
+  nextMessages: Message[]
+  iteration: number
+}
+
 interface Session {
   id: string
   name: string
@@ -51,6 +68,24 @@ interface Session {
 
 const AGENT_MODES = ['agent', 'plan', 'debug', 'multitask', 'ask'] as const
 type AgentMode = typeof AGENT_MODES[number]
+const DEFAULT_MAX_AGENT_ITERATIONS = 10
+const MAX_AGENT_ITERATIONS = 100
+
+function getStoredMaxAgentIterations(): number {
+  try {
+    const stored = Number(localStorage.getItem('maxAgentIterations'))
+    if (Number.isInteger(stored) && stored >= 1 && stored <= MAX_AGENT_ITERATIONS) return stored
+  } catch {}
+  return DEFAULT_MAX_AGENT_ITERATIONS
+}
+
+function getStoredMcpApprovalRequired(): boolean {
+  try {
+    return localStorage.getItem('requireMcpToolApproval') !== 'false'
+  } catch {
+    return true
+  }
+}
 
 declare global {
   interface Window {
@@ -529,6 +564,11 @@ export default function ChatPanel({
   const [showDeleted, setShowDeleted] = useState(false)
   const [showForensics, setShowForensics] = useState(false)
   const [showModeMenu, setShowModeMenu] = useState(false)
+  const [showAgentSettings, setShowAgentSettings] = useState(false)
+  const [maxAgentIterations, setMaxAgentIterations] = useState(getStoredMaxAgentIterations)
+  const [requireMcpApproval, setRequireMcpApproval] = useState(getStoredMcpApprovalRequired)
+  const [pendingMcpBatch, setPendingMcpBatch] = useState<PendingMcpBatch | null>(null)
+  const pendingMcpBatchRef = useRef<PendingMcpBatch | null>(null)
   const [backups, setBackups] = useState<any[]>([])
   const [attachments, setAttachments] = useState<{ name: string; base64: string; type: string }[]>([])
   const [isDragging, setIsDragging] = useState(false)
@@ -585,6 +625,14 @@ export default function ChatPanel({
     _dbg('alwaysAllowedCommands -> save')
     localStorage.setItem('alwaysAllowedCommands', JSON.stringify(Array.from(alwaysAllowedCommands)))
   }, [alwaysAllowedCommands])
+
+  useEffect(() => {
+    localStorage.setItem('maxAgentIterations', String(maxAgentIterations))
+  }, [maxAgentIterations])
+
+  useEffect(() => {
+    localStorage.setItem('requireMcpToolApproval', String(requireMcpApproval))
+  }, [requireMcpApproval])
 
   useEffect(() => {
     const loadStoredSessions = async () => {
@@ -976,9 +1024,10 @@ Rules:
     return sys
   }
 
-  async function executeAndReply(command: string, getMsgIdx: (msgs: Message[]) => number, execIdx: number) {
+  async function executeAndReply(command: string, getMsgIdx: (msgs: Message[]) => number, execIdx: number, iteration: number) {
     if (!rootPath) return
     const res = await window.api.execCommand(rootPath, command)
+    if (iteration < maxAgentIterations) setLoading(true)
     
     setMessages(prev => {
       const idx = getMsgIdx(prev)
@@ -1001,14 +1050,22 @@ Rules:
         : `Command \`${command}\` failed.\n\nError: ${res.error}\n\nStderr:\n\`\`\`\n${res.stderr?.trim() || '(no output)'}\n\`\`\``
 
       const newHistory = [...updatedMsgs, { role: 'user', content: outputText, isToolOutput: true } as Message]
-      setTimeout(() => send(newHistory), 0)
+      if (iteration >= maxAgentIterations) {
+        newHistory.push({
+          role: 'assistant',
+          content: `Maximum agent iterations (${maxAgentIterations}) reached. The agent loop has been stopped.`
+        })
+        return newHistory
+      } else {
+        setTimeout(() => send(newHistory, iteration + 1), 0)
+      }
       return updatedMsgs
     })
   }
 
-  async function send(overrideHistory?: Message[]) {
+  async function send(overrideHistory?: Message[], iteration = 1) {
     let currentModel = modelRef.current || model
-    if (!overrideHistory && (!input.trim() || loading || !currentModel)) return
+    if (!overrideHistory && (!input.trim() || loading || !currentModel || pendingMcpBatchRef.current)) return
     
     let history: Message[]
     if (overrideHistory) {
@@ -1224,7 +1281,7 @@ Rules:
             if (command && rootPath) {
               let status: 'pending' | 'running' | 'completed' | 'error' = 'pending'
               if (alwaysAllowedCommands.has(command)) status = 'running'
-              streamExecutes.push({ command, status })
+              streamExecutes.push({ command, status, iteration })
             }
             continue
           }
@@ -1413,20 +1470,51 @@ Rules:
           tool_calls: resolvedToolCalls
         } as Message]
 
-        for (const tc of resolvedToolCalls) {
+        const mcpCalls = resolvedToolCalls.map(tc => {
           const match = tc.function.name.match(/^mcp__([a-zA-Z0-9_-]+)__(.+)$/)
-          let resultText = ''
-          
-          if (match) {
-            const serverName = match[1]
-            const toolName = match[2]
-            const args = JSON.parse(tc.function.arguments || '{}')
-            
+          if (!match) {
+            return {
+              toolCall: tc,
+              serverName: '',
+              toolName: '',
+              args: {},
+              status: 'completed' as const,
+              result: 'Error: Tool name format invalid. Expected prefix mcp__'
+            }
+          }
+          return {
+            toolCall: tc,
+            serverName: match[1],
+            toolName: match[2],
+            args: JSON.parse(tc.function.arguments || '{}'),
+            status: 'pending' as const
+          }
+        })
+
+        const nextIteration = iteration + 1
+        if (requireMcpApproval) {
+          const batch: PendingMcpBatch = {
+            sessionId: activeIdAtSend,
+            calls: mcpCalls,
+            nextMessages,
+            iteration
+          }
+          pendingMcpBatchRef.current = batch
+          setPendingMcpBatch(batch)
+          setLoading(false)
+          return
+        }
+
+        for (const call of mcpCalls) {
+          let resultText = call.result || ''
+
+          if (call.status !== 'completed') {
+            const { serverName, toolName, args } = call
             setMessages(prev => [...prev, {
               role: 'tool',
-              name: tc.function.name,
+              name: call.toolCall.function.name,
               content: `Executing ${serverName}.${toolName}...`,
-              tool_call_id: tc.id,
+              tool_call_id: call.toolCall.id,
               toolStatus: 'running'
             } as Message])
 
@@ -1452,15 +1540,13 @@ Rules:
             } catch (err: any) {
               resultText = `Error calling tool: ${err.message || String(err)}`
             }
-          } else {
-            resultText = `Error: Tool name format invalid. Expected prefix mcp__`
           }
 
           const toolMsg: Message = {
             role: 'tool',
-            name: tc.function.name,
+            name: call.toolCall.function.name,
             content: resultText,
-            tool_call_id: tc.id,
+            tool_call_id: call.toolCall.id,
             toolStatus: 'completed'
           }
           nextMessages.push(toolMsg)
@@ -1468,7 +1554,16 @@ Rules:
 
         setMessages(() => nextMessages)
         setLoading(false)
-        setTimeout(() => send(nextMessages), 500)
+        if (iteration >= maxAgentIterations) {
+          setMessages(prev => [...prev, {
+            role: 'assistant',
+            content: `Maximum agent iterations (${maxAgentIterations}) reached. The MCP tool loop has been stopped.`
+          }])
+          setLoading(false)
+        } else {
+          setLoading(true)
+          setTimeout(() => send(nextMessages, nextIteration), 500)
+        }
         return
       }
 
@@ -1478,7 +1573,7 @@ Rules:
       }
       const blocks = (streamWrites.length > 0 || streamExecutes.length > 0) 
         ? { writes: streamWrites, executes: streamExecutes } 
-        : await processBlocks(assistantText)
+        : await processBlocks(assistantText, iteration)
 
       setMessages(prev => {
         const updated = [...prev]
@@ -1497,7 +1592,7 @@ Rules:
       // Auto-reply logic for auto-executed commands
       blocks.executes.forEach((ex, idx) => {
         if (ex.status === 'running' && rootPath) {
-          executeAndReply(ex.command, updated => updated.length - 1, idx)
+          executeAndReply(ex.command, updated => updated.length - 1, idx, ex.iteration ?? iteration)
         }
       })
 
@@ -1594,7 +1689,7 @@ Rules:
     return base.replace(/\/$/, '') + '/' + rel.replace(/^\//, '')
   }
 
-  async function processBlocks(text: string): Promise<{ writes: WriteAction[]; executes: ExecuteAction[] }> {
+  async function processBlocks(text: string, iteration: number): Promise<{ writes: WriteAction[]; executes: ExecuteAction[] }> {
     const re = /```(write|replace|execute)(?::\s*([^\n]*?))?\s*\n([\s\S]*?)```/g
     let match
     const writes: WriteAction[] = []
@@ -1614,7 +1709,7 @@ Rules:
         if (command && rootPath) {
           let status: 'pending' | 'running' | 'completed' | 'error' = 'pending'
           if (alwaysAllowedCommands.has(command)) status = 'running'
-          executes.push({ command, status })
+          executes.push({ command, status, iteration })
         }
         continue
       }
@@ -1698,7 +1793,7 @@ Rules:
     } : m))
     
     // Then call executeAndReply
-    executeAndReply(command, msgs => msgIdx, execIdx)
+    executeAndReply(command, msgs => msgIdx, execIdx, messages[msgIdx]?.executes?.[execIdx]?.iteration ?? 1)
   }
 
   function handleExecuteCancel(msgIdx: number, execIdx: number) {
@@ -1783,6 +1878,114 @@ Rules:
         setTimeout(() => reject(new Error(`Tool ${serverName}.${toolName} timed out after ${Math.round(timeoutMs / 1000)}s`)), timeoutMs)
       })
     ])
+  }
+
+  async function handleMcpToolDecision(index: number, approved: boolean) {
+    const batch = pendingMcpBatchRef.current
+    const call = batch?.calls[index]
+    if (!batch || batch.sessionId !== activeId || !call || call.status !== 'pending') return
+
+    const runningBatch: PendingMcpBatch = {
+      ...batch,
+      calls: batch.calls.map((item, i) => i === index ? { ...item, status: 'running' } : item)
+    }
+    pendingMcpBatchRef.current = runningBatch
+    setPendingMcpBatch(runningBatch)
+
+    let result: string
+    if (!approved) {
+      result = 'The user denied this MCP tool call.'
+    } else {
+      setSessions(prev => prev.map(session => session.id === batch.sessionId
+        ? { ...session, messages: [...session.messages, {
+            role: 'tool',
+            name: call.toolCall.function.name,
+            content: `Executing ${call.serverName}.${call.toolName}...`,
+            tool_call_id: call.toolCall.id,
+            toolStatus: 'running'
+          } as Message], lastActive: Date.now() }
+        : session))
+      try {
+        const res = await callMcpToolWithTimeout(call.serverName, call.toolName, call.args)
+        result = typeof res === 'string' ? res : JSON.stringify(res, null, 2)
+        try {
+          const parsedRes = typeof res === 'string' ? JSON.parse(res) : res
+          if (parsedRes && Array.isArray(parsedRes.content)) {
+            result = parsedRes.content
+              .map((content: any) => content.text || content.value || '')
+              .filter(Boolean)
+              .join('\n')
+          } else if (parsedRes && typeof parsedRes.text === 'string') {
+            result = parsedRes.text
+          }
+        } catch {}
+        const maxToolResult = 12000
+        if (result.length > maxToolResult) {
+          result = result.slice(0, maxToolResult) + `\n\n[... truncated ${result.length - maxToolResult} chars ...]`
+        }
+      } catch (err: any) {
+        result = `Error calling tool: ${err.message || String(err)}`
+      }
+    }
+
+    const currentBatch = pendingMcpBatchRef.current
+    if (!currentBatch) return
+    const completedBatch: PendingMcpBatch = {
+      ...currentBatch,
+      calls: currentBatch.calls.map((item, i) => i === index
+        ? { ...item, status: 'completed', result }
+        : item)
+    }
+    pendingMcpBatchRef.current = completedBatch
+    setPendingMcpBatch(completedBatch)
+
+    if (approved) {
+      setSessions(prev => prev.map(session => session.id === batch.sessionId
+        ? {
+            ...session,
+            messages: session.messages.map(message => message.role === 'tool' && message.tool_call_id === call.toolCall.id
+              ? { ...message, content: result, toolStatus: 'completed' }
+              : message),
+            lastActive: Date.now()
+          }
+        : session))
+    }
+
+    if (completedBatch.calls.every(item => item.status === 'completed')) {
+      const nextMessages = [
+        ...completedBatch.nextMessages,
+        ...completedBatch.calls.map(item => ({
+          role: 'tool' as const,
+          name: item.toolCall.function.name,
+          content: item.result || '',
+          tool_call_id: item.toolCall.id,
+          toolStatus: 'completed' as const
+        }))
+      ]
+      pendingMcpBatchRef.current = null
+      setPendingMcpBatch(null)
+      setSessions(prev => prev.map(session => session.id === batch.sessionId
+        ? { ...session, messages: nextMessages, lastActive: Date.now() }
+        : session))
+      if (completedBatch.iteration >= maxAgentIterations) {
+        setSessions(prev => prev.map(session => session.id === batch.sessionId
+          ? {
+              ...session,
+              messages: [...nextMessages, {
+                role: 'assistant',
+                content: `Maximum agent iterations (${maxAgentIterations}) reached. The MCP tool loop has been stopped.`
+              }],
+              lastActive: Date.now()
+            }
+          : session))
+        setLoading(false)
+      } else if (activeId === batch.sessionId) {
+        setLoading(true)
+        setTimeout(() => send(nextMessages, completedBatch.iteration + 1), 500)
+      } else {
+        setLoading(false)
+      }
+    }
   }
 
   async function ollamaChatWithTimeout(chatPayload: any, timeoutMs = 120000) {
@@ -1975,6 +2178,38 @@ Rules:
             </div>
           )
         })}
+        {pendingMcpBatch?.sessionId === activeId && (
+          <div className="chat-msg chat-msg--assistant">
+            <div className="chat-msg-header">
+              <span className="chat-role" style={{ color: '#dcdcaa' }}>MCP APPROVAL REQUIRED</span>
+            </div>
+            <div className="chat-msg-bubble" style={{ border: '1px solid rgba(220, 220, 170, 0.3)' }}>
+              <div style={{ fontSize: '12px', marginBottom: '8px', color: '#ccc' }}>
+                Review each MCP request before it runs.
+              </div>
+              {pendingMcpBatch.calls.map((call, index) => (
+                <div key={call.toolCall.id} style={{ marginTop: '8px', padding: '9px', background: 'rgba(255,255,255,0.03)', borderRadius: '5px' }}>
+                  <div style={{ color: '#4fc1ff', fontSize: '12px', marginBottom: '5px' }}>
+                    {call.serverName}.{call.toolName}
+                  </div>
+                  <pre style={{ margin: '0 0 8px', maxHeight: '140px', overflow: 'auto', whiteSpace: 'pre-wrap', fontSize: '11px', color: '#aaa' }}>
+                    {JSON.stringify(call.args, null, 2)}
+                  </pre>
+                  {call.status === 'pending' ? (
+                    <div className="write-pending-actions">
+                      <button className="write-btn write-btn--revert" onClick={() => handleMcpToolDecision(index, false)}>Deny</button>
+                      <button className="write-btn write-btn--accept" onClick={() => handleMcpToolDecision(index, true)}>Approve & Run</button>
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: '11px', color: call.status === 'running' ? '#ce9178' : '#4ec9b0' }}>
+                      {call.status === 'running' ? 'Executing...' : call.result}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {loading && (
           <div className="chat-msg chat-msg--assistant">
             <div className="chat-msg-header">
@@ -2119,6 +2354,28 @@ Rules:
               <span>{openFile ? 'From Current File' : 'From Workspace'}</span>
             </button>
           </div>
+          {showAgentSettings && (
+            <div style={{ marginTop: '8px', padding: '10px 12px', background: '#252526', border: '1px solid #444', borderRadius: '6px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', fontSize: '11px', color: '#ccc' }}>
+                Maximum agent iterations
+                <input
+                  type="number"
+                  min={1}
+                  max={MAX_AGENT_ITERATIONS}
+                  value={maxAgentIterations}
+                  onChange={event => {
+                    const value = Number(event.target.value)
+                    if (Number.isInteger(value) && value >= 1 && value <= MAX_AGENT_ITERATIONS) setMaxAgentIterations(value)
+                  }}
+                  style={{ width: '62px', padding: '3px 5px', color: '#ddd', background: '#1e1e1e', border: '1px solid #555', borderRadius: '3px' }}
+                />
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '11px', color: '#ccc' }}>
+                <input type="checkbox" checked={requireMcpApproval} onChange={event => setRequireMcpApproval(event.target.checked)} />
+                Require approval before MCP tools run
+              </label>
+            </div>
+          )}
           <div className="chat-input-footer">
             <button className="chat-action-btn" onClick={() => fileInputRef.current?.click()} data-tooltip="Attach File: Select and upload a file or image" data-tooltip-position="top">
               <Paperclip size={14} strokeWidth={1.8} />
@@ -2154,7 +2411,16 @@ Rules:
               <Zap size={14} strokeWidth={1.8} />
             </button>
 
-            <button className="send-btn" onClick={send} disabled={loading || !input.trim() || !model}>
+            <button
+              className={`chat-action-btn ${showAgentSettings ? 'active' : ''}`}
+              onClick={() => setShowAgentSettings(value => !value)}
+              data-tooltip="Agent settings: Set the iteration limit and MCP tool approval"
+              data-tooltip-position="top"
+            >
+              <Settings2 size={14} strokeWidth={1.8} />
+            </button>
+
+            <button className="send-btn" onClick={() => send()} disabled={loading || !!pendingMcpBatch || !input.trim() || !model}>
               <Send size={13} strokeWidth={2} />
               Send
             </button>
