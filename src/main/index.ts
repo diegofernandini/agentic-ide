@@ -70,6 +70,17 @@ function createWindow() {
   } else {
     win.loadFile(join(__dirname, '../renderer/index.html'))
   }
+
+  // Electron can leave the window black until the material is applied again and the
+  // window is resized (electron/electron#39959)
+  if (hasAcrylic) {
+    win.webContents.once('did-finish-load', () => {
+      win.setBackgroundMaterial('acrylic')
+      const [width, height] = win.getSize()
+      win.setSize(width, height + 1)
+      win.setSize(width, height)
+    })
+  }
 }
 
 app.whenReady().then(() => {
