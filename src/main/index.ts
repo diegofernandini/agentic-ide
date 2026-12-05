@@ -34,6 +34,12 @@ ipcMain.handle('set-theme', (event, preference: 'system' | 'dark' | 'light', the
   }
 })
 
+ipcMain.handle('edit-command', (event, command: 'cut' | 'copy' | 'paste') => {
+  if (command === 'cut') event.sender.cut()
+  else if (command === 'copy') event.sender.copy()
+  else event.sender.paste()
+})
+
 function createWindow() {
   const isMac = process.platform === 'darwin'
   const isWindows = process.platform === 'win32'

@@ -292,4 +292,36 @@ button.history-entry.is-active { background: var(--sel); }
 .resizer:hover, .resizer:active, .resizer:focus-visible { background: var(--accent); }
 
 /* File type colors are picked for dark backgrounds */
-:root[data-theme='light'] :is(.tree-file-badge, .tab-icon, .sc-file-icon, .quick-result svg) { filter: brightness(.5) saturate(1.4); }
+:root[data-theme='light'] :is(.tab-icon, .sc-file-icon, .quick-result svg) { filter: brightness(.5) saturate(1.4); }
+
+/* ── Built-in backdrop: shows through the glass without depending on the OS ── */
+html.has-material.backdrop-app {
+  background:
+    radial-gradient(60% 55% at 8% 68%, #ff8f5c 0%, transparent 70%),
+    radial-gradient(55% 50% at 92% 55%, #e56b8c 0%, transparent 70%),
+    linear-gradient(#2b5b7e, #7fa6bd 45%, #c9b795 62%, #2a1f18) fixed;
+}
+
+/* ── Application menu ── */
+.menubar { display: flex; align-items: center; -webkit-app-region: no-drag; }
+.menubar-entry { position: relative; }
+.menubar-title { background: transparent; border: 0; border-radius: 6px; padding: 0 7px; height: 24px; color: var(--muted); cursor: pointer; }
+.menubar-title:hover, .menubar-title[aria-expanded='true'] { background: var(--sel); color: var(--fg); }
+.menubar-list {
+  position: absolute; top: 28px; left: 0; z-index: 1000; min-width: 230px; padding: 4px;
+  background: var(--pop); border: 1px solid var(--edge); border-radius: 10px; box-shadow: var(--shadow);
+}
+.menubar-list hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
+.menubar-item {
+  display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 8px;
+  background: transparent; border: 0; border-radius: 6px; text-align: left; white-space: nowrap; cursor: pointer;
+}
+.menubar-item:hover:not(:disabled), .menubar-item:focus-visible { background: var(--sel); }
+.menubar-item:disabled { opacity: .4; cursor: default; }
+.menubar-item kbd { margin-left: auto; padding-left: 24px; font: inherit; color: var(--muted); }
+.menubar-check { width: 12px; display: inline-flex; flex-shrink: 0; }
+.titlebar { position: relative; z-index: 50; }
+.titlebar-search { min-width: 0; flex-shrink: 1; }
+.titlebar { display: flex; justify-content: space-between; }
+.titlebar-group { flex: 0 1 auto; }
+.titlebar-search { flex: 1 1 0; max-width: 360px; margin: 0 auto; }

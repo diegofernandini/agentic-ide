@@ -103,6 +103,12 @@ export default function TerminalPanel({ cwd, height, hidden }: Props) {
     }
   }, [activeId, sessions.length, hidden])
 
+  // "New Terminal" from the application menu
+  useEffect(() => {
+    window.addEventListener('terminal-new', createSession)
+    return () => window.removeEventListener('terminal-new', createSession)
+  }, [cwd])
+
   // Create first session on mount and cleanup on unmount
   useEffect(() => {
     createSession()

@@ -1,5 +1,5 @@
 import React from 'react'
-import { ChevronRight, ChevronDown, Folder, FolderOpen } from 'lucide-react'
+import { ChevronRight, ChevronDown } from 'lucide-react'
 import { FileNode } from '../App'
 
 interface Props {
@@ -29,34 +29,6 @@ export default function FileTree({ nodes, onSelect, openDirs, onToggleDir, onCon
   )
 }
 
-const FILE_COLORS: Record<string, string> = {
-  ts: '#3178c6', tsx: '#61dafb', js: '#f1e05a', jsx: '#61dafb',
-  json: '#cbcb41', md: '#b0bec5', css: '#a06ccd', html: '#e34c26',
-  py: '#4b8bbe',  rs: '#dea584', go: '#00ADD8', sh: '#89e051',
-  svg: '#ffb13b', png: '#90a4ae', jpg: '#90a4ae', gif: '#90a4ae',
-  lock: '#777',   yml: '#cbcb41', yaml: '#cbcb41', env: '#aaa',
-  toml: '#9c4221', sql: '#e38d40', graphql: '#e535ab',
-}
-
-const FILE_LABELS: Record<string, string> = {
-  ts: 'ts', tsx: 'tsx', js: 'js', jsx: 'jsx',
-  json: '{}', css: 'css', html: 'htm', py: 'py',
-  rs: 'rs', go: 'go', md: 'md', sh: 'sh',
-  sql: 'sql', toml: 'tml', yml: 'yml', yaml: 'yml',
-}
-
-function FileTypeIcon({ name }: { name: string }) {
-  const ext = name.split('.').pop()?.toLowerCase() ?? ''
-  const color = FILE_COLORS[ext] ?? '#9cdcfe'
-  const label = FILE_LABELS[ext]
-
-  return (
-    <span className="tree-file-badge" style={{ color, borderColor: `${color}40`, background: `${color}10` }}>
-      {label ?? '·'}
-    </span>
-  )
-}
-
 function TreeNode({ node, onSelect, openDirs, onToggleDir, onContextMenu, depth }: {
   node: FileNode
   onSelect: (p: string) => void
@@ -79,11 +51,6 @@ function TreeNode({ node, onSelect, openDirs, onToggleDir, onContextMenu, depth 
             {open
               ? <ChevronDown size={11} strokeWidth={2.2} />
               : <ChevronRight size={11} strokeWidth={2.2} />}
-          </span>
-          <span className="tree-folder-icon">
-            {open
-              ? <FolderOpen size={14} strokeWidth={1.6} />
-              : <Folder size={14} strokeWidth={1.6} />}
           </span>
           <span className="tree-label">{node.name}</span>
         </span>
@@ -109,7 +76,6 @@ function TreeNode({ node, onSelect, openDirs, onToggleDir, onContextMenu, depth 
         onContextMenu={(e) => { e.preventDefault(); onContextMenu?.(node.path, false) }}
       >
         <span className="tree-chevron" />
-        <FileTypeIcon name={node.name} />
         <span className="tree-label">{node.name}</span>
       </span>
     </li>

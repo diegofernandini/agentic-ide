@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useRef, useEffect, useState } from 'react'
 import MonacoEditor, { type Monaco } from '@monaco-editor/react'
 import type { editor } from 'monaco-editor'
 import { defineMonacoThemes, useTheme } from '../theme'
@@ -66,6 +66,20 @@ export default function Editor({ path, content, onChange, onSave, onSaveAs, sess
     editorRef.current?.getAction('actions.find')?.run()
     editorRef.current?.focus()
   }
+
+  // Commands sent by the application menu
+  useEffect(() => {
+    function onCommand(e: Event) {
+      const command = (e as CustomEvent<string>).detail
+      const ed = editorRef.current
+      if (!ed) return
+      ed.focus()
+      if (command === 'cut' || command === 'copy' || command === 'paste') (window as any).api.editCommand?.(command)
+      else ed.trigger('menu', command, null)
+    }
+    window.addEventListener('editor-command', onCommand)
+    return () => window.removeEventListener('editor-command', onCommand)
+  }, [])
 
   function triggerReplace() {
     editorRef.current?.getAction('editor.action.startFindReplaceAction')?.run()

@@ -7,7 +7,8 @@ import {
   PanelLeft, PanelRight, Sun, Moon, Monitor, Cloud
 } from 'lucide-react'
 import Resizer from './components/Resizer'
-import { useThemePreference, ThemePreference } from './theme'
+import { useThemePreference, useBackdrop, ThemePreference } from './theme'
+import MenuBar, { MenuItem } from './components/MenuBar'
 import { modelLocation } from './models'
 import FileTree from './components/FileTree'
 import Editor from './components/Editor'
@@ -158,6 +159,7 @@ export default function App() {
   const [terminalOpen, setTerminalOpen] = useState(true)
   const [chatOpen, setChatOpen] = useState(true)
   const [themePreference, setThemePreference] = useThemePreference()
+  const [backdrop, setBackdrop, hasMaterial] = useBackdrop()
   const [layout, setLayout] = useState(() => readLayout(null))
   const [branch, setBranch] = useState('')
 
@@ -608,11 +610,81 @@ export default function App() {
   const isMac = window.api.platform?.os === 'darwin'
   const ThemeIcon = themePreference === 'system' ? Monitor : themePreference === 'dark' ? Moon : Sun
 
+  function appMenus(): { label: string; items: MenuItem[] }[] {
+    const noFile = !openFile || !!diffInfo || activeSidebar === 'dashboard'
+    const editor = (command: string) => window.dispatchEvent(new CustomEvent('editor-command', { detail: command }))
+    const edit = (label: string, command: string, hint?: string): MenuItem =>
+      ({ label, hint, disabled: noFile, run: () => editor(command) })
+    const show = (panel: 'explorer' | 'git') => { setActiveSidebar(panel); setSidebarOpen(true) }
+    const leaveDashboard = () => { if (activeSidebar === 'dashboard') setActiveSidebar('explorer') }
+    const theme = (label: string, value: ThemePreference): MenuItem =>
+      ({ label, checked: themePreference === value, run: () => setThemePreference(value) })
+
+    return [
+      { label: 'File', items: [
+        { label: 'Open Folder…', run: openFolder },
+        'separator',
+        { label: 'Save', hint: 'Ctrl+S', disabled: noFile, run: () => saveFile(fileContent) },
+        { label: 'Save As…', disabled: noFile, run: () => saveFileAs(fileContent) },
+        'separator',
+        { label: 'Close Tab', disabled: !openFile, run: () => { if (openFile) closeTab(openFile) } },
+        { label: 'Exit', run: () => window.close() },
+      ] },
+      { label: 'Edit', items: [
+        edit('Undo', 'undo', 'Ctrl+Z'), edit('Redo', 'redo', 'Ctrl+Y'),
+        'separator',
+        edit('Cut', 'cut', 'Ctrl+X'), edit('Copy', 'copy', 'Ctrl+C'), edit('Paste', 'paste', 'Ctrl+V'),
+        'separator',
+        edit('Find', 'actions.find', 'Ctrl+F'), edit('Replace', 'editor.action.startFindReplaceAction'),
+        edit('Format Document', 'editor.action.formatDocument'),
+      ] },
+      { label: 'Selection', items: [
+        edit('Select All', 'editor.action.selectAll', 'Ctrl+A'),
+        edit('Expand Selection', 'editor.action.smartSelect.expand'),
+        'separator',
+        edit('Copy Line Down', 'editor.action.copyLinesDownAction'),
+        edit('Move Line Up', 'editor.action.moveLinesUpAction'),
+        edit('Move Line Down', 'editor.action.moveLinesDownAction'),
+        edit('Add Next Occurrence', 'editor.action.addSelectionToNextFindMatch'),
+      ] },
+      { label: 'View', items: [
+        { label: 'Explorer', run: () => show('explorer') },
+        { label: 'Source Control', run: () => show('git') },
+        { label: 'Dashboard', run: () => setActiveSidebar('dashboard') },
+        'separator',
+        { label: 'Side Panel', checked: sidebarOpen, run: () => setSidebarOpen(o => !o) },
+        { label: 'Terminal', checked: terminalOpen, run: () => setTerminalOpen(o => !o) },
+        { label: 'Chat', checked: chatOpen, run: () => setChatOpen(o => !o) },
+        { label: 'Reset Panel Sizes', run: () => (['explorer', 'chat', 'terminal'] as const).forEach(k => resize(k, DEFAULT_LAYOUT[k])) },
+        'separator',
+        theme('Theme: System', 'system'), theme('Theme: Dark', 'dark'), theme('Theme: Light', 'light'),
+        'separator',
+        { label: 'Background: Built-in', checked: backdrop === 'app', run: () => setBackdrop('app') },
+        { label: 'Background: Desktop Glass', checked: backdrop === 'desktop', disabled: !hasMaterial, run: () => setBackdrop('desktop') },
+      ] },
+      { label: 'Go', items: [
+        { label: 'Back', disabled: historyIdx <= 0, run: goBack },
+        { label: 'Forward', disabled: historyIdx >= history.length - 1, run: goForward },
+        'separator',
+        { label: 'Go to File…', hint: 'Ctrl+P', run: () => { setQuickOpen(true); setQuickQuery('') } },
+        edit('Go to Line…', 'editor.action.gotoLine'),
+      ] },
+      { label: 'Terminal', items: [
+        { label: 'New Terminal', run: () => { leaveDashboard(); setTerminalOpen(true); window.dispatchEvent(new Event('terminal-new')) } },
+        { label: terminalOpen ? 'Hide Terminal' : 'Show Terminal', run: () => { leaveDashboard(); setTerminalOpen(o => !o) } },
+      ] },
+      { label: 'Help', items: [
+        { label: 'About Agentic IDE', run: () => window.alert('Agentic IDE') },
+      ] },
+    ]
+  }
+
   return (
     <div className="app">
       {/* Title bar. Window buttons are drawn by the operating system. */}
       <header className="titlebar">
         <div className="titlebar-group">
+          {!isMac && <MenuBar menus={appMenus()} />}
           <button className="icon-btn" onClick={goBack} disabled={historyIdx <= 0} title="Go back" aria-label="Go back">
             <ChevronLeft size={15} strokeWidth={1.8} />
           </button>
@@ -747,10 +819,13 @@ export default function App() {
         <div className="sidebar" style={{ display: showSidebar ? 'flex' : 'none', width: layout.explorer }}>
           {activeSidebar === 'explorer' ? (
             <>
-              <div className="sidebar-header">
-                <button className="sidebar-btn" onClick={openFolder}>Open Folder</button>
-                {rootPath && <span className="sidebar-root">{rootPath.split('/').pop()}</span>}
-              </div>
+              {rootPath ? (
+                <div className="panel-bar"><strong>Explorer</strong></div>
+              ) : (
+                <div className="sidebar-header">
+                  <button className="sidebar-btn" onClick={openFolder}>Open Folder</button>
+                </div>
+              )}
               <FileTree nodes={tree} onSelect={selectFile} openDirs={openDirs} onToggleDir={toggleDir} onContextMenu={handleContextMenu} />
             </>
           ) : activeSidebar === 'git' ? (

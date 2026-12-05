@@ -27,7 +27,38 @@ export function applyPlatform() {
   const info = (window as any).api?.platform as { os: string; material: boolean } | undefined
   const root = document.documentElement
   root.classList.add(`os-${info?.os ?? 'unknown'}`)
-  if (info?.material) root.classList.add('has-material')
+  applyBackdrop(readBackdrop())
+}
+
+/** 'app' paints a backdrop inside the window; 'desktop' relies on the OS window material. */
+export type Backdrop = 'app' | 'desktop'
+
+const BACKDROP_KEY = 'windowBackdrop'
+const platformInfo = () => (window as any).api?.platform as { os: string; material: boolean } | undefined
+
+function readBackdrop(): Backdrop {
+  try {
+    const v = localStorage.getItem(BACKDROP_KEY)
+    if (v === 'app' || v === 'desktop') return v
+  } catch {}
+  // Windows acrylic is not reliably drawn, so only macOS uses the OS material by default
+  const info = platformInfo()
+  return info?.os === 'darwin' && info.material ? 'desktop' : 'app'
+}
+
+function applyBackdrop(backdrop: Backdrop) {
+  const root = document.documentElement
+  root.classList.toggle('backdrop-app', backdrop === 'app')
+  root.classList.toggle('has-material', backdrop === 'app' || !!platformInfo()?.material)
+}
+
+export function useBackdrop() {
+  const [backdrop, setBackdrop] = useState<Backdrop>(readBackdrop)
+  useEffect(() => {
+    try { localStorage.setItem(BACKDROP_KEY, backdrop) } catch {}
+    applyBackdrop(backdrop)
+  }, [backdrop])
+  return [backdrop, setBackdrop, !!platformInfo()?.material] as const
 }
 
 export function useThemePreference() {

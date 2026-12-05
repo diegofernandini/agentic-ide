@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('api', {
     material: process.platform === 'darwin' || (process.platform === 'win32' && Number(release().split('.')[2]) >= 22621)
   },
   setTheme: (preference: string, theme: string) => ipcRenderer.invoke('set-theme', preference, theme),
+  editCommand: (command: 'cut' | 'copy' | 'paste') => ipcRenderer.invoke('edit-command', command),
   terminalCreate: (id: string, cwd: string) => ipcRenderer.invoke('terminal-create', id, cwd),
   terminalWrite: (id: string, data: string) => ipcRenderer.invoke('terminal-write', id, data),
   terminalResize: (id: string, cols: number, rows: number) => ipcRenderer.invoke('terminal-resize', id, cols, rows),
