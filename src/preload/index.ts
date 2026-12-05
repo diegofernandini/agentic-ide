@@ -1,3 +1,4 @@
+import { release } from 'os'
 import { contextBridge, ipcRenderer } from 'electron'
 
 contextBridge.exposeInMainWorld('api', {
@@ -7,6 +8,7 @@ contextBridge.exposeInMainWorld('api', {
   writeFile: (p: string, content: string) => ipcRenderer.invoke('write-file', p, content),
   saveDialog: (defaultPath: string, content: string) => ipcRenderer.invoke('save-dialog', defaultPath, content),
   listFiles: (p: string) => ipcRenderer.invoke('list-files', p),
+  fileExists: (p: string) => ipcRenderer.invoke('file-exists', p),
   deleteFile: (p: string) => ipcRenderer.invoke('delete-file', p),
   renameFile: (oldP: string, newP: string) => ipcRenderer.invoke('rename-file', oldP, newP),
   showContextMenu: (p: string, isDir: boolean) => ipcRenderer.invoke('show-context-menu', p, isDir),
@@ -32,6 +34,11 @@ contextBridge.exposeInMainWorld('api', {
   listBackups: () => ipcRenderer.invoke('list-backups'),
   restoreBackup: (name: string) => ipcRenderer.invoke('restore-backup', name),
   execCommand: (cwd: string, command: string) => ipcRenderer.invoke('exec-command', cwd, command),
+  platform: {
+    os: process.platform,
+    material: process.platform === 'darwin' || (process.platform === 'win32' && Number(release().split('.')[2]) >= 22621)
+  },
+  setTheme: (preference: string, theme: string) => ipcRenderer.invoke('set-theme', preference, theme),
   terminalCreate: (id: string, cwd: string) => ipcRenderer.invoke('terminal-create', id, cwd),
   terminalWrite: (id: string, data: string) => ipcRenderer.invoke('terminal-write', id, data),
   terminalResize: (id: string, cols: number, rows: number) => ipcRenderer.invoke('terminal-resize', id, cols, rows),

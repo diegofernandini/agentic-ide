@@ -488,18 +488,18 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
   return (
     <div className="dashboard-container" style={{ 
       padding: '40px', 
-      color: '#d4d4d4', 
+      color: 'var(--fg)', 
       overflowY: 'auto', 
       height: '100%',
-      background: 'linear-gradient(135deg, #1e1e1e 0%, #141414 100%)'
+      background: 'var(--solid)'
     }}>
       <div style={{ maxWidth: '1000px', margin: '0 auto' }}>
         <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '40px', gap: '20px', flexWrap: 'wrap' }}>
           <div>
-            <h1 style={{ fontSize: '28px', color: '#fff', marginBottom: '12px', fontWeight: 300, letterSpacing: '-0.5px' }}>
+            <h1 style={{ fontSize: '28px', color: 'var(--fg)', marginBottom: '12px', fontWeight: 300, letterSpacing: '-0.5px' }}>
               System <span style={{ fontWeight: 600 }}>Analytics</span>
             </h1>
-            <p style={{ color: '#888', fontSize: '14px', lineHeight: 1.6 }}>
+            <p style={{ color: 'var(--muted)', fontSize: '14px', lineHeight: 1.6 }}>
               {activeTab === 'project' 
                 ? 'Real-time administrative overview of performance and token usage for the current workspace folder.'
                 : activeTab === 'historical'
@@ -517,10 +517,10 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
           <div style={{ 
             display: 'flex', 
             gap: '4px', 
-            background: 'rgba(255, 255, 255, 0.03)', 
+            background: 'rgba(var(--tint),0.03)', 
             padding: '4px', 
             borderRadius: '8px', 
-            border: '1px solid rgba(255, 255, 255, 0.05)',
+            border: '1px solid rgba(var(--tint),0.05)',
             boxShadow: '0 4px 20px rgba(0,0,0,0.3)'
           }}>
             <button 
@@ -535,8 +535,8 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                 fontWeight: 500, 
                 transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)', 
                 border: 'none', 
-                background: activeTab === 'project' ? '#007acc' : 'transparent', 
-                color: activeTab === 'project' ? '#fff' : '#888', 
+                background: activeTab === 'project' ? 'var(--accent)' : 'transparent', 
+                color: activeTab === 'project' ? 'var(--onaccent)' : 'var(--muted)', 
                 cursor: 'pointer' 
               }}
             >
@@ -555,8 +555,8 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                 fontWeight: 500, 
                 transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)', 
                 border: 'none', 
-                background: activeTab === 'historical' ? '#007acc' : 'transparent', 
-                color: activeTab === 'historical' ? '#fff' : '#888', 
+                background: activeTab === 'historical' ? 'var(--accent)' : 'transparent', 
+                color: activeTab === 'historical' ? 'var(--onaccent)' : 'var(--muted)', 
                 cursor: 'pointer' 
               }}
             >
@@ -575,8 +575,8 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                 fontWeight: 500, 
                 transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)', 
                 border: 'none', 
-                background: activeTab === 'mcp' ? '#007acc' : 'transparent', 
-                color: activeTab === 'mcp' ? '#fff' : '#888', 
+                background: activeTab === 'mcp' ? 'var(--accent)' : 'transparent', 
+                color: activeTab === 'mcp' ? 'var(--onaccent)' : 'var(--muted)', 
                 cursor: 'pointer' 
               }}
             >
@@ -589,8 +589,8 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                 display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 16px',
                 borderRadius: '6px', fontSize: '13px', fontWeight: 500,
                 transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)', border: 'none',
-                background: activeTab === 'a2a' ? '#007acc' : 'transparent',
-                color: activeTab === 'a2a' ? '#fff' : '#888', cursor: 'pointer'
+                background: activeTab === 'a2a' ? 'var(--accent)' : 'transparent',
+                color: activeTab === 'a2a' ? 'var(--onaccent)' : 'var(--muted)', cursor: 'pointer'
               }}
             >
               <Share2 size={14} />
@@ -602,8 +602,8 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                 display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 16px',
                 borderRadius: '6px', fontSize: '13px', fontWeight: 500,
                 transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)', border: 'none',
-                background: activeTab === 'mcp-host' ? '#007acc' : 'transparent',
-                color: activeTab === 'mcp-host' ? '#fff' : '#888', cursor: 'pointer'
+                background: activeTab === 'mcp-host' ? 'var(--accent)' : 'transparent',
+                color: activeTab === 'mcp-host' ? 'var(--onaccent)' : 'var(--muted)', cursor: 'pointer'
               }}
             >
               <HardDrive size={14} />
@@ -624,10 +624,10 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
             borderRadius: '8px', 
             marginBottom: '32px',
             fontSize: '12px',
-            color: '#a0a0a0'
+            color: 'var(--muted)'
           }}>
-            <span style={{ color: '#007acc', fontWeight: 600 }}>WORKSPACE ROOT:</span>
-            <code style={{ fontFamily: 'monospace', background: 'rgba(0,0,0,0.2)', padding: '2px 6px', borderRadius: '4px', color: '#ddd' }}>{rootPath}</code>
+            <span style={{ color: 'var(--accent)', fontWeight: 600 }}>WORKSPACE ROOT:</span>
+            <code style={{ fontFamily: 'monospace', background: 'var(--chip)', padding: '2px 6px', borderRadius: '4px', color: 'var(--fg)' }}>{rootPath}</code>
           </div>
         )}
 
@@ -637,12 +637,12 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
             <div style={{ 
               width: '32px', 
               height: '32px', 
-              border: '2px solid rgba(255,255,255,0.05)', 
+              border: '2px solid rgba(var(--tint),0.05)', 
               borderTopColor: '#007acc', 
               borderRadius: '50%',
               animation: 'spin 1s linear infinite'
             }} />
-            <span style={{ fontSize: '13px', color: '#888' }}>Reading all Time Machine backups and active sessions...</span>
+            <span style={{ fontSize: '13px', color: 'var(--muted)' }}>Reading all Time Machine backups and active sessions...</span>
           </div>
         )}
 
@@ -653,16 +653,16 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
           <>
             {pTotalTokens === 0 && (
               <div style={{
-                background: 'rgba(255, 255, 255, 0.02)',
-                border: '1px solid rgba(255, 255, 255, 0.05)',
+                background: 'rgba(var(--tint),0.02)',
+                border: '1px solid rgba(var(--tint),0.05)',
                 borderRadius: '12px',
                 padding: '40px 32px',
                 textAlign: 'center',
                 marginBottom: '48px',
                 backdropFilter: 'blur(10px)'
               }}>
-                <h3 style={{ color: '#fff', marginBottom: '8px', fontWeight: 500 }}>No Workspace Activity Recorded</h3>
-                <p style={{ color: '#888', fontSize: '13px', maxWidth: '500px', margin: '0 auto', lineHeight: 1.5 }}>
+                <h3 style={{ color: 'var(--fg)', marginBottom: '8px', fontWeight: 500 }}>No Workspace Activity Recorded</h3>
+                <p style={{ color: 'var(--muted)', fontSize: '13px', maxWidth: '500px', margin: '0 auto', lineHeight: 1.5 }}>
                   No LLM interactions have been logged inside the current project directory. Open the Chat Panel on the right and prompt a model to start logging performance stats!
                 </p>
               </div>
@@ -672,17 +672,17 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '24px', marginBottom: '48px' }}>
               <div className="stat-card">
                 <label>Workspace Tokens</label>
-                <value style={{ color: '#4ec9b0' }}>{formatTokens(pTotalTokens)}</value>
+                <value style={{ color: 'var(--ok)' }}>{formatTokens(pTotalTokens)}</value>
                 <div className="stat-trend">Current folder only</div>
               </div>
               <div className="stat-card">
                 <label>Estimated Project Cost</label>
-                <value style={{ color: '#007acc' }}>{pFormattedCost}</value>
+                <value style={{ color: 'var(--accent)' }}>{pFormattedCost}</value>
                 <div className="stat-trend">Projected: ${pProjectedCost}/mo</div>
               </div>
               <div className="stat-card">
                 <label>Active Local Models</label>
-                <value style={{ color: '#ce9178' }}>{models.length}</value>
+                <value style={{ color: 'var(--warn)' }}>{models.length}</value>
                 <div className="stat-trend">Ollama service connected</div>
               </div>
             </div>
@@ -735,15 +735,15 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
           <>
             {hTotalTokens === 0 ? (
               <div style={{
-                background: 'rgba(255, 255, 255, 0.02)',
-                border: '1px solid rgba(255, 255, 255, 0.05)',
+                background: 'rgba(var(--tint),0.02)',
+                border: '1px solid rgba(var(--tint),0.05)',
                 borderRadius: '12px',
                 padding: '40px 32px',
                 textAlign: 'center',
                 backdropFilter: 'blur(10px)'
               }}>
-                <h3 style={{ color: '#fff', marginBottom: '8px', fontWeight: 500 }}>No Historical Logs Found</h3>
-                <p style={{ color: '#888', fontSize: '13px', maxWidth: '500px', margin: '0 auto', lineHeight: 1.5 }}>
+                <h3 style={{ color: 'var(--fg)', marginBottom: '8px', fontWeight: 500 }}>No Historical Logs Found</h3>
+                <p style={{ color: 'var(--muted)', fontSize: '13px', maxWidth: '500px', margin: '0 auto', lineHeight: 1.5 }}>
                   No historical sessions or backup files exist on this machine yet. Cumulative statistics will appear once backups are generated or chats are performed across directories.
                 </p>
               </div>
@@ -753,19 +753,19 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '24px', marginBottom: '48px' }}>
                   <div className="stat-card">
                     <label>All-Time Tokens Consumed</label>
-                    <value style={{ color: '#4ec9b0' }}>{formatTokens(hTotalTokens)}</value>
+                    <value style={{ color: 'var(--ok)' }}>{formatTokens(hTotalTokens)}</value>
                     <div className="stat-trend" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                       <Database size={11} /> Deduplicated Time Machine archives
                     </div>
                   </div>
                   <div className="stat-card">
                     <label>All-Time Estimated Value</label>
-                    <value style={{ color: '#007acc' }}>{hFormattedCost}</value>
+                    <value style={{ color: 'var(--accent)' }}>{hFormattedCost}</value>
                     <div className="stat-trend">Standard commercial equivalents</div>
                   </div>
                   <div className="stat-card">
                     <label>Workspace Folder Count</label>
-                    <value style={{ color: '#ce9178' }}>{projectsList.length}</value>
+                    <value style={{ color: 'var(--warn)' }}>{projectsList.length}</value>
                     <div className="stat-trend">Different projects registered</div>
                   </div>
                 </div>
@@ -776,7 +776,7 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                   {/* PROJECT DIRECTORY BREAKDOWN (THE KEY REQUEST) */}
                   <section className="usage-section">
                     <h2 className="section-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <Folder size={16} style={{ color: '#007acc' }} />
+                      <Folder size={16} style={{ color: 'var(--accent)' }} />
                       Token Footprint by Project Folder
                     </h2>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -784,8 +784,8 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                         const projectPercent = hTotalTokens > 0 ? Math.round((proj.tokens / hTotalTokens) * 100) : 0;
                         return (
                           <div key={proj.path} style={{
-                            background: 'rgba(255,255,255,0.01)',
-                            border: '1px solid rgba(255,255,255,0.03)',
+                            background: 'rgba(var(--tint),0.01)',
+                            border: '1px solid rgba(var(--tint),0.03)',
                             borderRadius: '8px',
                             padding: '16px 20px',
                             transition: 'all 0.2s',
@@ -793,15 +793,15 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                           }} className="project-card-hover">
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px', marginBottom: '10px' }}>
                               <div>
-                                <h3 style={{ fontSize: '15px', color: '#fff', fontWeight: 600, margin: '0 0 4px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                  <Folder size={14} style={{ color: '#dcdcaa' }} />
+                                <h3 style={{ fontSize: '15px', color: 'var(--fg)', fontWeight: 600, margin: '0 0 4px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                  <Folder size={14} style={{ color: 'var(--warn)' }} />
                                   {proj.name}
                                 </h3>
-                                <code style={{ fontSize: '11px', color: '#666', fontFamily: 'monospace' }}>{proj.path}</code>
+                                <code style={{ fontSize: '11px', color: 'var(--muted)', fontFamily: 'monospace' }}>{proj.path}</code>
                               </div>
                               <div style={{ textAlign: 'right' }}>
-                                <span style={{ fontSize: '15px', color: '#4ec9b0', fontWeight: 'bold' }}>{proj.tokens.toLocaleString()} tokens</span>
-                                <div style={{ fontSize: '11px', color: '#888', marginTop: '2px' }}>{proj.sessionsCount} session{proj.sessionsCount === 1 ? '' : 's'}</div>
+                                <span style={{ fontSize: '15px', color: 'var(--ok)', fontWeight: 'bold' }}>{proj.tokens.toLocaleString()} tokens</span>
+                                <div style={{ fontSize: '11px', color: 'var(--muted)', marginTop: '2px' }}>{proj.sessionsCount} session{proj.sessionsCount === 1 ? '' : 's'}</div>
                               </div>
                             </div>
                             
@@ -812,7 +812,7 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                                   <span key={m} style={{
                                     fontSize: '10px',
                                     background: 'rgba(0,122,204,0.1)',
-                                    color: '#4fc1ff',
+                                    color: 'var(--link)',
                                     border: '1px solid rgba(0,122,204,0.2)',
                                     padding: '2px 8px',
                                     borderRadius: '4px'
@@ -825,9 +825,9 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
 
                             {/* Bar footprint */}
                             <div className="bar-wrapper" style={{ height: '5px' }}>
-                              <div className="bar-fill" style={{ width: projectPercent + '%', backgroundColor: '#007acc' }} />
+                              <div className="bar-fill" style={{ width: projectPercent + '%', backgroundColor: 'var(--accent)' }} />
                             </div>
-                            <div style={{ fontSize: '10px', color: '#555', marginTop: '6px', textAlign: 'right' }}>
+                            <div style={{ fontSize: '10px', color: 'var(--muted)', marginTop: '6px', textAlign: 'right' }}>
                               Represents {projectPercent}% of all-time usage
                             </div>
                           </div>
@@ -873,27 +873,27 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                               display: 'flex',
                               justifyContent: 'space-between',
                               alignItems: 'center',
-                              background: 'rgba(255,255,255,0.01)',
-                              border: '1px solid rgba(255,255,255,0.03)',
+                              background: 'rgba(var(--tint),0.01)',
+                              border: '1px solid rgba(var(--tint),0.03)',
                               padding: '10px 14px',
                               borderRadius: '6px',
                               fontSize: '12px'
                             }}>
                               <div>
-                                <div style={{ fontWeight: 600, color: s.isDeleted ? '#888' : '#eee', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                <div style={{ fontWeight: 600, color: s.isDeleted ? 'var(--muted)' : 'var(--fg)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                                   {s.name}
-                                  {s.isDeleted && <span style={{ fontSize: '9px', background: 'rgba(244,71,71,0.1)', color: '#f44747', border: '1px solid rgba(244,71,71,0.2)', padding: '1px 4px', borderRadius: '3px' }}>Deleted</span>}
+                                  {s.isDeleted && <span style={{ fontSize: '9px', background: 'rgba(244,71,71,0.1)', color: 'var(--bad)', border: '1px solid rgba(244,71,71,0.2)', padding: '1px 4px', borderRadius: '3px' }}>Deleted</span>}
                                 </div>
-                                <div style={{ fontSize: '10px', color: '#555', marginTop: '2px' }}>
+                                <div style={{ fontSize: '10px', color: 'var(--muted)', marginTop: '2px' }}>
                                   {s.workspace ? s.workspace.split(/[\\/]/).pop() : 'No Project'} • {new Date(s.lastActive || Date.now()).toLocaleDateString()}
                                 </div>
                               </div>
-                              <span style={{ fontFamily: 'monospace', color: '#4ec9b0' }}>{sTokens.toLocaleString()} tkns</span>
+                              <span style={{ fontFamily: 'monospace', color: 'var(--ok)' }}>{sTokens.toLocaleString()} tkns</span>
                             </div>
                           )
                         })}
                         {historicalSessions.length > 30 && (
-                          <div style={{ textAlign: 'center', fontSize: '11px', color: '#555', padding: '8px' }}>
+                          <div style={{ textAlign: 'center', fontSize: '11px', color: 'var(--muted)', padding: '8px' }}>
                             ...and {historicalSessions.length - 30} more historical sessions
                           </div>
                         )}
@@ -911,8 +911,8 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
           <>
             {/* Presets Market / Suggestions */}
             <div style={{ marginBottom: '32px' }}>
-              <h2 style={{ fontSize: '15px', color: '#fff', fontWeight: 600, marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Settings size={15} style={{ color: '#007acc' }} />
+              <h2 style={{ fontSize: '15px', color: 'var(--fg)', fontWeight: 600, marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Settings size={15} style={{ color: 'var(--accent)' }} />
                 MCP Preset Market
               </h2>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '16px' }}>
@@ -949,8 +949,8 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                   }
                 ].map(p => (
                   <div key={p.name} style={{
-                    background: 'rgba(30, 30, 30, 0.4)',
-                    border: '1px solid rgba(255,255,255,0.05)',
+                    background: 'var(--surface)',
+                    border: '1px solid rgba(var(--tint),0.05)',
                     borderRadius: '8px',
                     padding: '16px',
                     display: 'flex',
@@ -960,8 +960,8 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                     boxShadow: '0 2px 10px rgba(0,0,0,0.1)'
                   }} className="preset-card-hover">
                     <div>
-                      <h3 style={{ fontSize: '13px', color: '#fff', fontWeight: 600, margin: '0 0 6px 0' }}>{p.name}</h3>
-                      <p style={{ fontSize: '11px', color: '#888', margin: '0 0 12px 0', lineHeight: '1.4' }}>{p.description}</p>
+                      <h3 style={{ fontSize: '13px', color: 'var(--fg)', fontWeight: 600, margin: '0 0 6px 0' }}>{p.name}</h3>
+                      <p style={{ fontSize: '11px', color: 'var(--muted)', margin: '0 0 12px 0', lineHeight: '1.4' }}>{p.description}</p>
                     </div>
                     <button
                       type="button"
@@ -984,7 +984,7 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                         background: 'rgba(0, 122, 204, 0.1)',
                         border: '1px solid rgba(0, 122, 204, 0.2)',
                         borderRadius: '4px',
-                        color: '#4fc1ff',
+                        color: 'var(--link)',
                         fontSize: '11px',
                         cursor: 'pointer',
                         display: 'flex',
@@ -1005,21 +1005,21 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
             {/* Form Section */}
             {showForm && (
               <div id="mcp-config-form-section" style={{
-                background: 'rgba(37, 37, 38, 0.4)',
+                background: 'var(--surface)',
                 border: '1px solid rgba(0, 122, 204, 0.3)',
                 borderRadius: '12px',
                 padding: '24px',
                 marginBottom: '32px',
                 animation: 'fadeIn 0.25s ease-out'
               }}>
-                <h2 style={{ fontSize: '15px', color: '#fff', fontWeight: 600, marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Settings size={15} style={{ color: '#007acc' }} />
+                <h2 style={{ fontSize: '15px', color: 'var(--fg)', fontWeight: 600, marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <Settings size={15} style={{ color: 'var(--accent)' }} />
                   {editingServer ? `Edit Server: ${editingServer}` : 'Add New MCP Server'}
                 </h2>
                 <form onSubmit={handleSaveServer} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      <label style={{ fontSize: '11px', color: '#888', fontWeight: 600, textTransform: 'uppercase' }}>Server Name</label>
+                      <label style={{ fontSize: '11px', color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>Server Name</label>
                       <input
                         type="text"
                         placeholder="e.g. postgres-db"
@@ -1029,25 +1029,25 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                         disabled={!!editingServer}
                         style={{
                           padding: '8px 12px',
-                          background: 'rgba(0,0,0,0.2)',
-                          border: '1px solid rgba(255,255,255,0.08)',
+                          background: 'var(--chip)',
+                          border: '1px solid rgba(var(--tint),0.08)',
                           borderRadius: '6px',
-                          color: '#fff',
+                          color: 'var(--fg)',
                           fontSize: '13px'
                         }}
                       />
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      <label style={{ fontSize: '11px', color: '#888', fontWeight: 600, textTransform: 'uppercase' }}>Connection Type</label>
+                      <label style={{ fontSize: '11px', color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>Connection Type</label>
                       <select
                         value={srvType}
                         onChange={e => setSrvType(e.target.value as any)}
                         style={{
                           padding: '8px 12px',
-                          background: 'rgba(30,30,30,0.9)',
-                          border: '1px solid rgba(255,255,255,0.08)',
+                          background: 'var(--surface)',
+                          border: '1px solid rgba(var(--tint),0.08)',
                           borderRadius: '6px',
-                          color: '#fff',
+                          color: 'var(--fg)',
                           fontSize: '13px',
                           height: '35px'
                         }}
@@ -1063,7 +1063,7 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                     <>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '16px' }}>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                          <label style={{ fontSize: '11px', color: '#888', fontWeight: 600, textTransform: 'uppercase' }}>Command</label>
+                          <label style={{ fontSize: '11px', color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>Command</label>
                           <input
                             type="text"
                             placeholder="e.g. npx, node, python"
@@ -1072,16 +1072,16 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                             required
                             style={{
                               padding: '8px 12px',
-                              background: 'rgba(0,0,0,0.2)',
-                              border: '1px solid rgba(255,255,255,0.08)',
+                              background: 'var(--chip)',
+                              border: '1px solid rgba(var(--tint),0.08)',
                               borderRadius: '6px',
-                              color: '#fff',
+                              color: 'var(--fg)',
                               fontSize: '13px'
                             }}
                           />
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                          <label style={{ fontSize: '11px', color: '#888', fontWeight: 600, textTransform: 'uppercase' }}>Arguments</label>
+                          <label style={{ fontSize: '11px', color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>Arguments</label>
                           <input
                             type="text"
                             placeholder="e.g. -y @modelcontextprotocol/server-postgres --db-url ..."
@@ -1089,17 +1089,17 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                             onChange={e => setSrvArgs(e.target.value)}
                             style={{
                               padding: '8px 12px',
-                              background: 'rgba(0,0,0,0.2)',
-                              border: '1px solid rgba(255,255,255,0.08)',
+                              background: 'var(--chip)',
+                              border: '1px solid rgba(var(--tint),0.08)',
                               borderRadius: '6px',
-                              color: '#fff',
+                              color: 'var(--fg)',
                               fontSize: '13px'
                             }}
                           />
                         </div>
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                        <label style={{ fontSize: '11px', color: '#888', fontWeight: 600, textTransform: 'uppercase' }}>Environment Variables (JSON)</label>
+                        <label style={{ fontSize: '11px', color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>Environment Variables (JSON)</label>
                         <textarea
                           rows={3}
                           placeholder='e.g. { "API_KEY": "secret" }'
@@ -1107,10 +1107,10 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                           onChange={e => setSrvEnv(e.target.value)}
                           style={{
                             padding: '8px 12px',
-                            background: 'rgba(0,0,0,0.2)',
-                            border: '1px solid rgba(255,255,255,0.08)',
+                            background: 'var(--chip)',
+                            border: '1px solid rgba(var(--tint),0.08)',
                             borderRadius: '6px',
-                            color: '#fff',
+                            color: 'var(--fg)',
                             fontSize: '13px',
                             fontFamily: 'monospace'
                           }}
@@ -1120,7 +1120,7 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                        <label style={{ fontSize: '11px', color: '#888', fontWeight: 600, textTransform: 'uppercase' }}>
+                        <label style={{ fontSize: '11px', color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>
                           {srvType === 'streamable-http' ? 'Streamable HTTP Endpoint URL' : 'SSE Endpoint URL'}
                         </label>
                         <input
@@ -1131,17 +1131,17 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                           required
                           style={{
                             padding: '8px 12px',
-                            background: 'rgba(0,0,0,0.2)',
-                            border: '1px solid rgba(255,255,255,0.08)',
+                            background: 'var(--chip)',
+                            border: '1px solid rgba(var(--tint),0.08)',
                             borderRadius: '6px',
-                            color: '#fff',
+                            color: 'var(--fg)',
                             fontSize: '13px'
                           }}
                         />
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                        <label style={{ fontSize: '11px', color: '#888', fontWeight: 600, textTransform: 'uppercase' }}>
-                          Auth Header <span style={{ color: '#555', fontWeight: 400, textTransform: 'none' }}>(header name)</span>
+                        <label style={{ fontSize: '11px', color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>
+                          Auth Header <span style={{ color: 'var(--muted)', fontWeight: 400, textTransform: 'none' }}>(header name)</span>
                         </label>
                         <input
                           type="text"
@@ -1150,17 +1150,17 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                           onChange={e => setSrvHeaderKey(e.target.value)}
                           style={{
                             padding: '8px 12px',
-                            background: 'rgba(0,0,0,0.2)',
-                            border: '1px solid rgba(255,255,255,0.08)',
+                            background: 'var(--chip)',
+                            border: '1px solid rgba(var(--tint),0.08)',
                             borderRadius: '6px',
-                            color: '#fff',
+                            color: 'var(--fg)',
                             fontSize: '13px'
                           }}
                         />
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                        <label style={{ fontSize: '11px', color: '#888', fontWeight: 600, textTransform: 'uppercase' }}>
-                          Token Value <span style={{ color: '#555', fontWeight: 400, textTransform: 'none' }}>(optional — "Bearer " prefix added automatically for Authorization)</span>
+                        <label style={{ fontSize: '11px', color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase' }}>
+                          Token Value <span style={{ color: 'var(--muted)', fontWeight: 400, textTransform: 'none' }}>(optional — "Bearer " prefix added automatically for Authorization)</span>
                         </label>
                         <input
                           type="password"
@@ -1169,10 +1169,10 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                           onChange={e => setSrvToken(e.target.value)}
                           style={{
                             padding: '8px 12px',
-                            background: 'rgba(0,0,0,0.2)',
-                            border: '1px solid rgba(255,255,255,0.08)',
+                            background: 'var(--chip)',
+                            border: '1px solid rgba(var(--tint),0.08)',
                             borderRadius: '6px',
-                            color: '#fff',
+                            color: 'var(--fg)',
                             fontSize: '13px'
                           }}
                         />
@@ -1187,9 +1187,9 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                       style={{
                         padding: '8px 16px',
                         background: 'transparent',
-                        border: '1px solid rgba(255,255,255,0.1)',
+                        border: '1px solid rgba(var(--tint),0.1)',
                         borderRadius: '6px',
-                        color: '#aaa',
+                        color: 'var(--muted)',
                         fontSize: '13px',
                         cursor: 'pointer'
                       }}
@@ -1200,10 +1200,10 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                       type="submit"
                       style={{
                         padding: '8px 20px',
-                        background: '#007acc',
+                        background: 'var(--accent)',
                         border: 'none',
                         borderRadius: '6px',
-                        color: '#fff',
+                        color: 'var(--onaccent)',
                         fontSize: '13px',
                         cursor: 'pointer',
                         fontWeight: 600
@@ -1219,8 +1219,8 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
             {/* Configured Connections List */}
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-                <h2 style={{ fontSize: '15px', color: '#fff', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Database size={15} style={{ color: '#4ec9b0' }} />
+                <h2 style={{ fontSize: '15px', color: 'var(--fg)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <Database size={15} style={{ color: 'var(--ok)' }} />
                   Active Connections ({mcpServers.length})
                 </h2>
                 <div style={{ display: 'flex', gap: '8px' }}>
@@ -1233,10 +1233,10 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                     }}
                     style={{
                       padding: '8px 14px',
-                      background: showJsonEditor ? 'rgba(0,122,204,0.2)' : 'rgba(255,255,255,0.06)',
+                      background: showJsonEditor ? 'rgba(0,122,204,0.2)' : 'rgba(var(--tint),0.06)',
                       border: `1px solid ${showJsonEditor ? '#007acc' : 'rgba(255,255,255,0.1)'}`,
                       borderRadius: '6px',
-                      color: showJsonEditor ? '#4fc3f7' : '#aaa',
+                      color: showJsonEditor ? 'var(--link)' : 'var(--muted)',
                       fontSize: '12px',
                       fontWeight: 600,
                       cursor: 'pointer',
@@ -1263,10 +1263,10 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                       }}
                       style={{
                         padding: '8px 16px',
-                        background: '#007acc',
+                        background: 'var(--accent)',
                         border: 'none',
                         borderRadius: '6px',
-                        color: '#fff',
+                        color: 'var(--onaccent)',
                         fontSize: '12px',
                         fontWeight: 600,
                         cursor: 'pointer',
@@ -1283,14 +1283,14 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
 
               {showJsonEditor && (
                 <div style={{
-                  background: 'rgba(0,0,0,0.3)',
-                  border: '1px solid rgba(255,255,255,0.08)',
+                  background: 'var(--chip)',
+                  border: '1px solid rgba(var(--tint),0.08)',
                   borderRadius: '10px',
                   padding: '20px',
                   marginBottom: '24px'
                 }}>
-                  <p style={{ margin: '0 0 12px 0', fontSize: '12px', color: '#888', lineHeight: 1.6 }}>
-                    Edit the raw config JSON. Supports all fields: <code style={{ color: '#4fc3f7' }}>command</code>, <code style={{ color: '#4fc3f7' }}>args</code>, <code style={{ color: '#4fc3f7' }}>env</code>, <code style={{ color: '#4fc3f7' }}>url</code>, <code style={{ color: '#4fc3f7' }}>transport</code> (<code style={{ color: '#ce9178' }}>"sse"</code> or <code style={{ color: '#ce9178' }}>"streamable-http"</code>), <code style={{ color: '#4fc3f7' }}>headers</code>, <code style={{ color: '#4fc3f7' }}>disabled</code>.
+                  <p style={{ margin: '0 0 12px 0', fontSize: '12px', color: 'var(--muted)', lineHeight: 1.6 }}>
+                    Edit the raw config JSON. Supports all fields: <code style={{ color: 'var(--link)' }}>command</code>, <code style={{ color: 'var(--link)' }}>args</code>, <code style={{ color: 'var(--link)' }}>env</code>, <code style={{ color: 'var(--link)' }}>url</code>, <code style={{ color: 'var(--link)' }}>transport</code> (<code style={{ color: 'var(--warn)' }}>"sse"</code> or <code style={{ color: 'var(--warn)' }}>"streamable-http"</code>), <code style={{ color: 'var(--link)' }}>headers</code>, <code style={{ color: 'var(--link)' }}>disabled</code>.
                   </p>
                   <textarea
                     value={jsonEditorValue}
@@ -1300,10 +1300,10 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                       width: '100%',
                       minHeight: '320px',
                       padding: '14px',
-                      background: 'rgba(0,0,0,0.4)',
+                      background: 'var(--chip)',
                       border: `1px solid ${jsonEditorError ? '#f44' : 'rgba(255,255,255,0.08)'}`,
                       borderRadius: '6px',
-                      color: '#d4d4d4',
+                      color: 'var(--fg)',
                       fontSize: '12.5px',
                       fontFamily: 'ui-monospace, "Cascadia Code", Menlo, monospace',
                       lineHeight: 1.6,
@@ -1320,9 +1320,9 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                       style={{
                         padding: '7px 16px',
                         background: 'transparent',
-                        border: '1px solid rgba(255,255,255,0.1)',
+                        border: '1px solid rgba(var(--tint),0.1)',
                         borderRadius: '6px',
-                        color: '#aaa',
+                        color: 'var(--muted)',
                         fontSize: '12px',
                         cursor: 'pointer'
                       }}
@@ -1333,10 +1333,10 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                       onClick={handleSaveJson}
                       style={{
                         padding: '7px 20px',
-                        background: '#007acc',
+                        background: 'var(--accent)',
                         border: 'none',
                         borderRadius: '6px',
-                        color: '#fff',
+                        color: 'var(--onaccent)',
                         fontSize: '12px',
                         fontWeight: 600,
                         cursor: 'pointer'
@@ -1350,15 +1350,15 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
 
               {mcpServers.length === 0 ? (
                 <div style={{
-                  background: 'rgba(255,255,255,0.02)',
-                  border: '1px solid rgba(255,255,255,0.05)',
+                  background: 'rgba(var(--tint),0.02)',
+                  border: '1px solid rgba(var(--tint),0.05)',
                   borderRadius: '12px',
                   padding: '48px 24px',
                   textAlign: 'center'
                 }}>
-                  <Database size={32} style={{ color: '#555', marginBottom: '16px' }} />
-                  <h3 style={{ color: '#eee', fontSize: '14px', margin: '0 0 6px 0', fontWeight: 500 }}>No MCP Servers Configured</h3>
-                  <p style={{ color: '#777', fontSize: '12px', maxWidth: '420px', margin: '0 auto', lineHeight: '1.5' }}>
+                  <Database size={32} style={{ color: 'var(--muted)', marginBottom: '16px' }} />
+                  <h3 style={{ color: 'var(--fg)', fontSize: '14px', margin: '0 0 6px 0', fontWeight: 500 }}>No MCP Servers Configured</h3>
+                  <p style={{ color: 'var(--muted)', fontSize: '12px', maxWidth: '420px', margin: '0 auto', lineHeight: '1.5' }}>
                     Model Context Protocol connections are empty. Use a preset above or click "Add Connection" to connect your agent with databases, browsers, and other services.
                   </p>
                 </div>
@@ -1384,8 +1384,8 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
 
                     return (
                       <div key={svr.name} style={{
-                        background: 'rgba(30, 30, 30, 0.25)',
-                        border: '1px solid rgba(255, 255, 255, 0.03)',
+                        background: 'var(--surface)',
+                        border: '1px solid rgba(var(--tint),0.03)',
                         borderRadius: '8px',
                         padding: '16px 20px',
                         transition: 'all 0.2s'
@@ -1393,12 +1393,12 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
                           <div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-                              <h3 style={{ fontSize: '15px', color: '#fff', fontWeight: 600, margin: 0 }}>{svr.name}</h3>
+                              <h3 style={{ fontSize: '15px', color: 'var(--fg)', fontWeight: 600, margin: 0 }}>{svr.name}</h3>
                               <span style={{
                                 fontSize: '10px',
                                 textTransform: 'uppercase',
-                                color: '#aaa',
-                                background: 'rgba(255,255,255,0.05)',
+                                color: 'var(--muted)',
+                                background: 'rgba(var(--tint),0.05)',
                                 padding: '2px 6px',
                                 borderRadius: '4px',
                                 fontFamily: 'monospace'
@@ -1413,7 +1413,7 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                                 fontWeight: 600
                               }}>{svr.status.toUpperCase()}</span>
                             </div>
-                            <div style={{ fontSize: '12px', color: '#777', fontFamily: 'monospace' }}>
+                            <div style={{ fontSize: '12px', color: 'var(--muted)', fontFamily: 'monospace' }}>
                               {svr.type === 'sse' ? (
                                 <span>URL: {config.mcpServers[svr.name]?.url}</span>
                               ) : (
@@ -1430,9 +1430,9 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                               style={{
                                 padding: '5px 10px',
                                 background: isToolsOpen ? 'rgba(0,122,204,0.1)' : 'transparent',
-                                border: '1px solid rgba(255,255,255,0.08)',
+                                border: '1px solid rgba(var(--tint),0.08)',
                                 borderRadius: '4px',
-                                color: isToolsOpen ? '#4fc1ff' : '#aaa',
+                                color: isToolsOpen ? 'var(--link)' : 'var(--muted)',
                                 fontSize: '11px',
                                 cursor: svr.status === 'connected' ? 'pointer' : 'not-allowed',
                                 transition: 'all 0.2s',
@@ -1447,9 +1447,9 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                               style={{
                                 padding: '5px 10px',
                                 background: isLogsOpen ? 'rgba(0,122,204,0.1)' : 'transparent',
-                                border: '1px solid rgba(255,255,255,0.08)',
+                                border: '1px solid rgba(var(--tint),0.08)',
                                 borderRadius: '4px',
-                                color: isLogsOpen ? '#4fc1ff' : '#aaa',
+                                color: isLogsOpen ? 'var(--link)' : 'var(--muted)',
                                 fontSize: '11px',
                                 cursor: 'pointer',
                                 transition: 'all 0.2s'
@@ -1463,9 +1463,9 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                               style={{
                                 padding: '5px',
                                 background: 'transparent',
-                                border: '1px solid rgba(255,255,255,0.08)',
+                                border: '1px solid rgba(var(--tint),0.08)',
                                 borderRadius: '4px',
-                                color: '#aaa',
+                                color: 'var(--muted)',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
@@ -1481,9 +1481,9 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                               style={{
                                 padding: '5px',
                                 background: 'transparent',
-                                border: '1px solid rgba(255,255,255,0.08)',
+                                border: '1px solid rgba(var(--tint),0.08)',
                                 borderRadius: '4px',
-                                color: '#aaa',
+                                color: 'var(--muted)',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
@@ -1501,7 +1501,7 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                                 background: 'transparent',
                                 border: '1px solid rgba(244, 71, 71, 0.1)',
                                 borderRadius: '4px',
-                                color: '#f44747',
+                                color: 'var(--bad)',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
@@ -1516,10 +1516,10 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                               onClick={() => handleToggleServer(svr.name)}
                               style={{
                                 padding: '5px 8px',
-                                background: isEnabled ? 'rgba(78,201,176,0.1)' : 'rgba(255,255,255,0.05)',
+                                background: isEnabled ? 'rgba(78,201,176,0.1)' : 'rgba(var(--tint),0.05)',
                                 border: isEnabled ? '1px solid rgba(78,201,176,0.2)' : '1px solid rgba(255,255,255,0.1)',
                                 borderRadius: '4px',
-                                color: isEnabled ? '#4ec9b0' : '#888',
+                                color: isEnabled ? 'var(--ok)' : 'var(--muted)',
                                 fontSize: '11px',
                                 fontWeight: 600,
                                 cursor: 'pointer'
@@ -1534,27 +1534,27 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                         {isToolsOpen && svr.status === 'connected' && (
                           <div style={{
                             marginTop: '16px',
-                            background: 'rgba(0,0,0,0.15)',
-                            border: '1px solid rgba(255,255,255,0.03)',
+                            background: 'var(--chip)',
+                            border: '1px solid rgba(var(--tint),0.03)',
                             borderRadius: '6px',
                             padding: '16px',
                             animation: 'fadeIn 0.2s ease-out'
                           }}>
-                            <h4 style={{ fontSize: '12px', color: '#eee', fontWeight: 600, margin: '0 0 12px 0' }}>Available Tools</h4>
+                            <h4 style={{ fontSize: '12px', color: 'var(--fg)', fontWeight: 600, margin: '0 0 12px 0' }}>Available Tools</h4>
                             {svr.tools && svr.tools.length > 0 ? (
                               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                                 {svr.tools.map((t: any) => (
-                                  <div key={t.name} style={{ borderBottom: '1px solid rgba(255,255,255,0.03)', paddingBottom: '10px' }}>
+                                  <div key={t.name} style={{ borderBottom: '1px solid rgba(var(--tint),0.03)', paddingBottom: '10px' }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '0 0 4px 0' }}>
-                                      <code style={{ fontSize: '12px', color: '#4fc1ff', fontWeight: 600 }}>{t.name}</code>
-                                      <span style={{ fontSize: '10px', color: '#777' }}>({Object.keys(t.inputSchema?.properties || {}).length} params)</span>
+                                      <code style={{ fontSize: '12px', color: 'var(--link)', fontWeight: 600 }}>{t.name}</code>
+                                      <span style={{ fontSize: '10px', color: 'var(--muted)' }}>({Object.keys(t.inputSchema?.properties || {}).length} params)</span>
                                     </div>
-                                    <p style={{ fontSize: '11px', color: '#aaa', margin: '0 0 6px 0', lineHeight: 1.4 }}>{t.description}</p>
+                                    <p style={{ fontSize: '11px', color: 'var(--muted)', margin: '0 0 6px 0', lineHeight: 1.4 }}>{t.description}</p>
                                   </div>
                                 ))}
                               </div>
                             ) : (
-                              <div style={{ fontSize: '11px', color: '#777', fontStyle: 'italic' }}>No tools provided by this server</div>
+                              <div style={{ fontSize: '11px', color: 'var(--muted)', fontStyle: 'italic' }}>No tools provided by this server</div>
                             )}
                           </div>
                         )}
@@ -1565,15 +1565,15 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                             marginTop: '16px',
                             animation: 'fadeIn 0.2s ease-out'
                           }}>
-                            <h4 style={{ fontSize: '12px', color: '#eee', fontWeight: 600, margin: '0 0 8px 0' }}>Stdout/Stderr Output Logs</h4>
+                            <h4 style={{ fontSize: '12px', color: 'var(--fg)', fontWeight: 600, margin: '0 0 8px 0' }}>Stdout/Stderr Output Logs</h4>
                             <div style={{
-                              background: '#0a0a0a',
-                              border: '1px solid rgba(255,255,255,0.05)',
+                              background: 'var(--surface)',
+                              border: '1px solid rgba(var(--tint),0.05)',
                               borderRadius: '6px',
                               padding: '12px',
                               fontFamily: 'monospace',
                               fontSize: '11px',
-                              color: '#4ec9b0',
+                              color: 'var(--ok)',
                               maxHeight: '220px',
                               overflowY: 'auto',
                               whiteSpace: 'pre-wrap',
@@ -1582,7 +1582,7 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                               {svr.logs && svr.logs.length > 0 ? (
                                 svr.logs.join('\n')
                               ) : (
-                                <span style={{ color: '#555', fontStyle: 'italic' }}>Console log is empty. Waiting for events...</span>
+                                <span style={{ color: 'var(--muted)', fontStyle: 'italic' }}>Console log is empty. Waiting for events...</span>
                               )}
                             </div>
                           </div>
@@ -1601,17 +1601,17 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
           <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
 
             {/* Server Status Card */}
-            <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '12px', padding: '20px' }}>
+            <div style={{ background: 'rgba(var(--tint),0.03)', border: '1px solid rgba(var(--tint),0.07)', borderRadius: '12px', padding: '20px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-                <h2 style={{ fontSize: '15px', color: '#fff', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
-                  <Radio size={15} style={{ color: '#4ec9b0' }} />
+                <h2 style={{ fontSize: '15px', color: 'var(--fg)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
+                  <Radio size={15} style={{ color: 'var(--ok)' }} />
                   Local A2A Server
                 </h2>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <span style={{
                     padding: '3px 10px', borderRadius: '20px', fontSize: '11px', fontWeight: 600,
                     background: a2aStatus?.running ? 'rgba(78,201,176,0.15)' : 'rgba(255,100,100,0.15)',
-                    color: a2aStatus?.running ? '#4ec9b0' : '#f88'
+                    color: a2aStatus?.running ? 'var(--ok)' : '#f88'
                   }}>
                     {a2aStatus?.running ? '● Running' : '○ Stopped'}
                   </span>
@@ -1624,22 +1624,22 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                   { label: 'Agent Card', value: `http://localhost:${a2aStatus?.port ?? 3100}/.well-known/agent.json` },
                   { label: 'RPC Endpoint', value: `http://localhost:${a2aStatus?.port ?? 3100}/a2a` }
                 ].map(({ label, value }) => (
-                  <div key={label} style={{ background: 'rgba(0,0,0,0.2)', borderRadius: '8px', padding: '12px' }}>
-                    <div style={{ fontSize: '10px', color: '#666', textTransform: 'uppercase', fontWeight: 600, marginBottom: '4px' }}>{label}</div>
-                    <div style={{ fontSize: '12px', color: '#ccc', fontFamily: 'monospace', wordBreak: 'break-all' }}>{String(value)}</div>
+                  <div key={label} style={{ background: 'var(--chip)', borderRadius: '8px', padding: '12px' }}>
+                    <div style={{ fontSize: '10px', color: 'var(--muted)', textTransform: 'uppercase', fontWeight: 600, marginBottom: '4px' }}>{label}</div>
+                    <div style={{ fontSize: '12px', color: 'var(--fg)', fontFamily: 'monospace', wordBreak: 'break-all' }}>{String(value)}</div>
                   </div>
                 ))}
               </div>
             </div>
 
             {/* Skill → Model Routing */}
-            <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '12px', padding: '20px' }}>
-              <h2 style={{ fontSize: '15px', color: '#fff', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', margin: '0 0 16px 0' }}>
-                <Settings size={15} style={{ color: '#007acc' }} />
+            <div style={{ background: 'rgba(var(--tint),0.03)', border: '1px solid rgba(var(--tint),0.07)', borderRadius: '12px', padding: '20px' }}>
+              <h2 style={{ fontSize: '15px', color: 'var(--fg)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', margin: '0 0 16px 0' }}>
+                <Settings size={15} style={{ color: 'var(--accent)' }} />
                 Skill → Model Routing
               </h2>
-              <p style={{ fontSize: '12px', color: '#666', margin: '0 0 14px 0', lineHeight: 1.5 }}>
-                Incoming A2A tasks carry an optional <code style={{ color: '#4fc3f7' }}>skill</code> tag. The table below maps each skill to the local Ollama model that handles it.
+              <p style={{ fontSize: '12px', color: 'var(--muted)', margin: '0 0 14px 0', lineHeight: 1.5 }}>
+                Incoming A2A tasks carry an optional <code style={{ color: 'var(--link)' }}>skill</code> tag. The table below maps each skill to the local Ollama model that handles it.
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 {Object.entries(a2aStatus?.skillModelMap ?? {
@@ -1650,46 +1650,46 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                   'planning': 'llama3.1:latest',
                   'default': 'llama3.1:latest'
                 }).map(([skill, model]) => (
-                  <div key={skill} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: 'rgba(0,0,0,0.2)', borderRadius: '6px' }}>
-                    <span style={{ fontSize: '12px', color: '#aaa', fontFamily: 'monospace' }}>{skill}</span>
-                    <span style={{ fontSize: '12px', color: '#4fc3f7', fontFamily: 'monospace' }}>{String(model)}</span>
+                  <div key={skill} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: 'var(--chip)', borderRadius: '6px' }}>
+                    <span style={{ fontSize: '12px', color: 'var(--muted)', fontFamily: 'monospace' }}>{skill}</span>
+                    <span style={{ fontSize: '12px', color: 'var(--link)', fontFamily: 'monospace' }}>{String(model)}</span>
                   </div>
                 ))}
               </div>
             </div>
 
             {/* Remote Agents */}
-            <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '12px', padding: '20px' }}>
+            <div style={{ background: 'rgba(var(--tint),0.03)', border: '1px solid rgba(var(--tint),0.07)', borderRadius: '12px', padding: '20px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-                <h2 style={{ fontSize: '15px', color: '#fff', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
-                  <Globe size={15} style={{ color: '#ce9178' }} />
+                <h2 style={{ fontSize: '15px', color: 'var(--fg)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
+                  <Globe size={15} style={{ color: 'var(--warn)' }} />
                   Remote Agents
                 </h2>
                 <button
                   onClick={() => setA2aShowAddAgent(v => !v)}
-                  style={{ padding: '6px 14px', background: '#007acc', border: 'none', borderRadius: '6px', color: '#fff', fontSize: '12px', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
+                  style={{ padding: '6px 14px', background: 'var(--accent)', border: 'none', borderRadius: '6px', color: 'var(--onaccent)', fontSize: '12px', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
                 >
                   <Plus size={12} /> Add Agent
                 </button>
               </div>
 
               {a2aShowAddAgent && (
-                <div style={{ background: 'rgba(0,0,0,0.25)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px', padding: '16px', marginBottom: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div style={{ background: 'var(--chip)', border: '1px solid rgba(var(--tint),0.08)', borderRadius: '8px', padding: '16px', marginBottom: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '10px' }}>
                     <div>
-                      <label style={{ fontSize: '11px', color: '#888', fontWeight: 600, textTransform: 'uppercase', display: 'block', marginBottom: '5px' }}>Agent Name</label>
+                      <label style={{ fontSize: '11px', color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase', display: 'block', marginBottom: '5px' }}>Agent Name</label>
                       <input type="text" placeholder="e.g. design-agent" value={a2aNewAgentName} onChange={e => setA2aNewAgentName(e.target.value)}
-                        style={{ width: '100%', padding: '7px 10px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '6px', color: '#fff', fontSize: '12px', boxSizing: 'border-box' }} />
+                        style={{ width: '100%', padding: '7px 10px', background: 'var(--chip)', border: '1px solid rgba(var(--tint),0.08)', borderRadius: '6px', color: 'var(--fg)', fontSize: '12px', boxSizing: 'border-box' }} />
                     </div>
                     <div>
-                      <label style={{ fontSize: '11px', color: '#888', fontWeight: 600, textTransform: 'uppercase', display: 'block', marginBottom: '5px' }}>Base URL</label>
+                      <label style={{ fontSize: '11px', color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase', display: 'block', marginBottom: '5px' }}>Base URL</label>
                       <input type="text" placeholder="e.g. http://192.168.1.5:3100" value={a2aNewAgentUrl} onChange={e => setA2aNewAgentUrl(e.target.value)}
-                        style={{ width: '100%', padding: '7px 10px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '6px', color: '#fff', fontSize: '12px', boxSizing: 'border-box' }} />
+                        style={{ width: '100%', padding: '7px 10px', background: 'var(--chip)', border: '1px solid rgba(var(--tint),0.08)', borderRadius: '6px', color: 'var(--fg)', fontSize: '12px', boxSizing: 'border-box' }} />
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
                     <button onClick={() => setA2aShowAddAgent(false)}
-                      style={{ padding: '6px 14px', background: 'transparent', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '6px', color: '#aaa', fontSize: '12px', cursor: 'pointer' }}>
+                      style={{ padding: '6px 14px', background: 'transparent', border: '1px solid rgba(var(--tint),0.1)', borderRadius: '6px', color: 'var(--muted)', fontSize: '12px', cursor: 'pointer' }}>
                       Cancel
                     </button>
                     <button onClick={async () => {
@@ -1702,7 +1702,7 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                       setA2aNewAgentUrl('')
                       setA2aShowAddAgent(false)
                     }}
-                      style={{ padding: '6px 16px', background: '#007acc', border: 'none', borderRadius: '6px', color: '#fff', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}>
+                      style={{ padding: '6px 16px', background: 'var(--accent)', border: 'none', borderRadius: '6px', color: 'var(--onaccent)', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}>
                       Save Agent
                     </button>
                   </div>
@@ -1710,16 +1710,16 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
               )}
 
               {(a2aConfig?.remoteAgents || []).length === 0 ? (
-                <div style={{ padding: '32px', textAlign: 'center', color: '#555', fontSize: '13px' }}>
+                <div style={{ padding: '32px', textAlign: 'center', color: 'var(--muted)', fontSize: '13px' }}>
                   No remote agents configured. Add an agent URL to start delegating tasks.
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   {(a2aConfig?.remoteAgents || []).map((agent: any) => (
-                    <div key={agent.name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.05)' }}>
+                    <div key={agent.name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: 'var(--chip)', borderRadius: '8px', border: '1px solid rgba(var(--tint),0.05)' }}>
                       <div>
-                        <div style={{ fontSize: '13px', color: '#fff', fontWeight: 500 }}>{agent.name}</div>
-                        <div style={{ fontSize: '11px', color: '#666', fontFamily: 'monospace', marginTop: '2px' }}>{agent.url}</div>
+                        <div style={{ fontSize: '13px', color: 'var(--fg)', fontWeight: 500 }}>{agent.name}</div>
+                        <div style={{ fontSize: '11px', color: 'var(--muted)', fontFamily: 'monospace', marginTop: '2px' }}>{agent.url}</div>
                       </div>
                       <div style={{ display: 'flex', gap: '6px' }}>
                         <button onClick={async () => {
@@ -1733,7 +1733,7 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                             setA2aDiscoverResult({ error: e.message })
                           } finally { setA2aDiscovering(false) }
                         }}
-                          style={{ padding: '5px 10px', background: 'rgba(0,122,204,0.15)', border: '1px solid rgba(0,122,204,0.3)', borderRadius: '5px', color: '#4fc3f7', fontSize: '11px', cursor: 'pointer' }}>
+                          style={{ padding: '5px 10px', background: 'rgba(0,122,204,0.15)', border: '1px solid rgba(0,122,204,0.3)', borderRadius: '5px', color: 'var(--link)', fontSize: '11px', cursor: 'pointer' }}>
                           Discover
                         </button>
                         <button onClick={async () => {
@@ -1752,16 +1752,16 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
               )}
 
               {a2aDiscoverResult && (
-                <div style={{ marginTop: '14px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '8px', padding: '14px' }}>
-                  <div style={{ fontSize: '11px', color: '#888', fontWeight: 600, textTransform: 'uppercase', marginBottom: '8px' }}>Agent Card</div>
+                <div style={{ marginTop: '14px', background: 'var(--chip)', border: '1px solid rgba(var(--tint),0.07)', borderRadius: '8px', padding: '14px' }}>
+                  <div style={{ fontSize: '11px', color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase', marginBottom: '8px' }}>Agent Card</div>
                   {a2aDiscoverResult.error
                     ? <div style={{ color: '#f88', fontSize: '12px' }}>{a2aDiscoverResult.error}</div>
                     : <>
-                        <div style={{ fontSize: '13px', color: '#fff', fontWeight: 600 }}>{a2aDiscoverResult.name}</div>
-                        <div style={{ fontSize: '12px', color: '#999', margin: '4px 0 10px' }}>{a2aDiscoverResult.description}</div>
+                        <div style={{ fontSize: '13px', color: 'var(--fg)', fontWeight: 600 }}>{a2aDiscoverResult.name}</div>
+                        <div style={{ fontSize: '12px', color: 'var(--muted)', margin: '4px 0 10px' }}>{a2aDiscoverResult.description}</div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                           {(a2aDiscoverResult.skills || []).map((s: any) => (
-                            <span key={s.id} style={{ padding: '3px 10px', background: 'rgba(0,122,204,0.15)', border: '1px solid rgba(0,122,204,0.25)', borderRadius: '12px', fontSize: '11px', color: '#4fc3f7' }}>{s.name}</span>
+                            <span key={s.id} style={{ padding: '3px 10px', background: 'rgba(0,122,204,0.15)', border: '1px solid rgba(0,122,204,0.25)', borderRadius: '12px', fontSize: '11px', color: 'var(--link)' }}>{s.name}</span>
                           ))}
                         </div>
                       </>
@@ -1771,17 +1771,17 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
             </div>
 
             {/* Delegate Task */}
-            <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '12px', padding: '20px' }}>
-              <h2 style={{ fontSize: '15px', color: '#fff', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', margin: '0 0 16px 0' }}>
-                <Send size={15} style={{ color: '#007acc' }} />
+            <div style={{ background: 'rgba(var(--tint),0.03)', border: '1px solid rgba(var(--tint),0.07)', borderRadius: '12px', padding: '20px' }}>
+              <h2 style={{ fontSize: '15px', color: 'var(--fg)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', margin: '0 0 16px 0' }}>
+                <Send size={15} style={{ color: 'var(--accent)' }} />
                 Delegate Task to Remote Agent
               </h2>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                   <div>
-                    <label style={{ fontSize: '11px', color: '#888', fontWeight: 600, textTransform: 'uppercase', display: 'block', marginBottom: '5px' }}>Target Agent</label>
+                    <label style={{ fontSize: '11px', color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase', display: 'block', marginBottom: '5px' }}>Target Agent</label>
                     <select value={a2aDelegateAgent} onChange={e => setA2aDelegateAgent(e.target.value)}
-                      style={{ width: '100%', padding: '7px 10px', background: 'rgba(30,30,30,0.9)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '6px', color: '#fff', fontSize: '12px' }}>
+                      style={{ width: '100%', padding: '7px 10px', background: 'var(--surface)', border: '1px solid rgba(var(--tint),0.08)', borderRadius: '6px', color: 'var(--fg)', fontSize: '12px' }}>
                       <option value="">— select agent —</option>
                       {(a2aConfig?.remoteAgents || []).filter((a: any) => !a.disabled).map((a: any) => (
                         <option key={a.name} value={a.name}>{a.name}</option>
@@ -1789,9 +1789,9 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                     </select>
                   </div>
                   <div>
-                    <label style={{ fontSize: '11px', color: '#888', fontWeight: 600, textTransform: 'uppercase', display: 'block', marginBottom: '5px' }}>Skill</label>
+                    <label style={{ fontSize: '11px', color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase', display: 'block', marginBottom: '5px' }}>Skill</label>
                     <select value={a2aDelegateSkill} onChange={e => setA2aDelegateSkill(e.target.value)}
-                      style={{ width: '100%', padding: '7px 10px', background: 'rgba(30,30,30,0.9)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '6px', color: '#fff', fontSize: '12px' }}>
+                      style={{ width: '100%', padding: '7px 10px', background: 'var(--surface)', border: '1px solid rgba(var(--tint),0.08)', borderRadius: '6px', color: 'var(--fg)', fontSize: '12px' }}>
                       {['default', 'code-generation', 'code-review', 'analysis', 'planning', 'chat', 'design'].map(s => (
                         <option key={s} value={s}>{s}</option>
                       ))}
@@ -1799,9 +1799,9 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                   </div>
                 </div>
                 <div>
-                  <label style={{ fontSize: '11px', color: '#888', fontWeight: 600, textTransform: 'uppercase', display: 'block', marginBottom: '5px' }}>Prompt</label>
+                  <label style={{ fontSize: '11px', color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase', display: 'block', marginBottom: '5px' }}>Prompt</label>
                   <textarea value={a2aDelegatePrompt} onChange={e => setA2aDelegatePrompt(e.target.value)} rows={3} placeholder="What should the remote agent do?"
-                    style={{ width: '100%', padding: '8px 12px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '6px', color: '#fff', fontSize: '12px', fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box' }} />
+                    style={{ width: '100%', padding: '8px 12px', background: 'var(--chip)', border: '1px solid rgba(var(--tint),0.08)', borderRadius: '6px', color: 'var(--fg)', fontSize: '12px', fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box' }} />
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                   <button disabled={!a2aDelegateAgent || !a2aDelegatePrompt.trim() || a2aDelegating}
@@ -1815,16 +1815,16 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                         setA2aDelegateResult({ error: e.message })
                       } finally { setA2aDelegating(false) }
                     }}
-                    style={{ padding: '8px 20px', background: a2aDelegating ? '#555' : '#007acc', border: 'none', borderRadius: '6px', color: '#fff', fontSize: '12px', fontWeight: 600, cursor: a2aDelegating ? 'not-allowed' : 'pointer' }}>
+                    style={{ padding: '8px 20px', background: a2aDelegating ? 'var(--sel)' : 'var(--accent)', border: 'none', borderRadius: '6px', color: 'var(--fg)', fontSize: '12px', fontWeight: 600, cursor: a2aDelegating ? 'not-allowed' : 'pointer' }}>
                     {a2aDelegating ? 'Delegating…' : 'Delegate Task'}
                   </button>
                 </div>
                 {a2aDelegateResult && (
-                  <div style={{ background: 'rgba(0,0,0,0.3)', border: `1px solid ${a2aDelegateResult.error ? 'rgba(255,80,80,0.3)' : 'rgba(78,201,176,0.3)'}`, borderRadius: '8px', padding: '14px' }}>
-                    <div style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', color: '#888', marginBottom: '6px' }}>
+                  <div style={{ background: 'var(--chip)', border: `1px solid ${a2aDelegateResult.error ? 'rgba(255,80,80,0.3)' : 'rgba(78,201,176,0.3)'}`, borderRadius: '8px', padding: '14px' }}>
+                    <div style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', color: 'var(--muted)', marginBottom: '6px' }}>
                       {a2aDelegateResult.error ? 'Error' : `Result · ${a2aDelegateResult.status?.state}`}
                     </div>
-                    <pre style={{ fontSize: '12px', color: a2aDelegateResult.error ? '#f88' : '#d4d4d4', whiteSpace: 'pre-wrap', wordBreak: 'break-word', margin: 0 }}>
+                    <pre style={{ fontSize: '12px', color: a2aDelegateResult.error ? '#f88' : 'var(--fg)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', margin: 0 }}>
                       {a2aDelegateResult.error
                         ? a2aDelegateResult.error
                         : a2aDelegateResult.artifacts?.[0]?.parts?.[0]?.text || JSON.stringify(a2aDelegateResult.status, null, 2)}
@@ -1835,29 +1835,29 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
             </div>
 
             {/* Task Log */}
-            <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '12px', padding: '20px' }}>
-              <h2 style={{ fontSize: '15px', color: '#fff', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', margin: '0 0 16px 0' }}>
-                <BarChart3 size={15} style={{ color: '#888' }} />
+            <div style={{ background: 'rgba(var(--tint),0.03)', border: '1px solid rgba(var(--tint),0.07)', borderRadius: '12px', padding: '20px' }}>
+              <h2 style={{ fontSize: '15px', color: 'var(--fg)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', margin: '0 0 16px 0' }}>
+                <BarChart3 size={15} style={{ color: 'var(--muted)' }} />
                 Task Log
               </h2>
               {a2aLogs.length === 0 ? (
-                <div style={{ padding: '24px', textAlign: 'center', color: '#555', fontSize: '13px' }}>No tasks yet. Inbound tasks (from remote agents) and outbound tasks (delegated by this IDE) will appear here.</div>
+                <div style={{ padding: '24px', textAlign: 'center', color: 'var(--muted)', fontSize: '13px' }}>No tasks yet. Inbound tasks (from remote agents) and outbound tasks (delegated by this IDE) will appear here.</div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '400px', overflowY: 'auto' }}>
                   {a2aLogs.map((log: any) => (
-                    <div key={log.id} style={{ padding: '10px 14px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', borderLeft: `3px solid ${log.direction === 'inbound' ? '#4ec9b0' : '#007acc'}` }}>
+                    <div key={log.id} style={{ padding: '10px 14px', background: 'var(--chip)', borderRadius: '8px', borderLeft: `3px solid ${log.direction === 'inbound' ? '#4ec9b0' : '#007acc'}` }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                        <span style={{ fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', color: log.direction === 'inbound' ? '#4ec9b0' : '#4fc3f7' }}>{log.direction}</span>
-                        {log.remoteAgent && <span style={{ fontSize: '11px', color: '#888' }}>↔ {log.remoteAgent}</span>}
-                        {log.skill && <span style={{ fontSize: '10px', padding: '1px 7px', background: 'rgba(255,255,255,0.05)', borderRadius: '10px', color: '#999' }}>{log.skill}</span>}
-                        {log.model && <span style={{ fontSize: '10px', color: '#666', fontFamily: 'monospace' }}>{log.model}</span>}
+                        <span style={{ fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', color: log.direction === 'inbound' ? 'var(--ok)' : 'var(--link)' }}>{log.direction}</span>
+                        {log.remoteAgent && <span style={{ fontSize: '11px', color: 'var(--muted)' }}>↔ {log.remoteAgent}</span>}
+                        {log.skill && <span style={{ fontSize: '10px', padding: '1px 7px', background: 'rgba(var(--tint),0.05)', borderRadius: '10px', color: 'var(--muted)' }}>{log.skill}</span>}
+                        {log.model && <span style={{ fontSize: '10px', color: 'var(--muted)', fontFamily: 'monospace' }}>{log.model}</span>}
                         <span style={{ marginLeft: 'auto', fontSize: '10px', padding: '2px 8px', borderRadius: '10px', fontWeight: 600,
                           background: log.status === 'completed' ? 'rgba(78,201,176,0.15)' : log.status === 'failed' ? 'rgba(255,80,80,0.15)' : 'rgba(255,200,0,0.1)',
                           color: log.status === 'completed' ? '#4ec9b0' : log.status === 'failed' ? '#f88' : '#fc0' }}>{log.status}</span>
                       </div>
-                      <div style={{ fontSize: '12px', color: '#bbb', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{log.prompt}</div>
+                      <div style={{ fontSize: '12px', color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{log.prompt}</div>
                       {log.error && <div style={{ fontSize: '11px', color: '#f88', marginTop: '3px' }}>{log.error}</div>}
-                      {log.finishedAt && <div style={{ fontSize: '10px', color: '#555', marginTop: '3px' }}>{new Date(log.startedAt).toLocaleTimeString()} → {new Date(log.finishedAt).toLocaleTimeString()}</div>}
+                      {log.finishedAt && <div style={{ fontSize: '10px', color: 'var(--muted)', marginTop: '3px' }}>{new Date(log.startedAt).toLocaleTimeString()} → {new Date(log.finishedAt).toLocaleTimeString()}</div>}
                     </div>
                   ))}
                 </div>
@@ -1872,16 +1872,16 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
           <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
 
             {/* Status card */}
-            <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '12px', padding: '20px' }}>
+            <div style={{ background: 'rgba(var(--tint),0.03)', border: '1px solid rgba(var(--tint),0.07)', borderRadius: '12px', padding: '20px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-                <h2 style={{ fontSize: '15px', color: '#fff', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
-                  <HardDrive size={15} style={{ color: '#4ec9b0' }} />
+                <h2 style={{ fontSize: '15px', color: 'var(--fg)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
+                  <HardDrive size={15} style={{ color: 'var(--ok)' }} />
                   MCP Host Server
                 </h2>
                 <span style={{
                   padding: '3px 10px', borderRadius: '20px', fontSize: '11px', fontWeight: 600,
                   background: mcpHostStatus?.running ? 'rgba(78,201,176,0.15)' : 'rgba(255,100,100,0.15)',
-                  color: mcpHostStatus?.running ? '#4ec9b0' : '#f88'
+                  color: mcpHostStatus?.running ? 'var(--ok)' : '#f88'
                 }}>
                   {mcpHostStatus?.running ? '● Running' : '○ Stopped'}
                 </span>
@@ -1892,18 +1892,18 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                   { label: 'Connected Clients', value: mcpHostStatus?.connectedClients ?? 0 },
                   { label: 'Tools Available', value: mcpHostStatus?.tools?.length ?? 6 },
                 ].map(({ label, value }) => (
-                  <div key={label} style={{ background: 'rgba(0,0,0,0.2)', borderRadius: '8px', padding: '12px' }}>
-                    <div style={{ fontSize: '10px', color: '#666', textTransform: 'uppercase', fontWeight: 600, marginBottom: '4px' }}>{label}</div>
-                    <div style={{ fontSize: '12px', color: '#ccc', fontFamily: 'monospace', wordBreak: 'break-all' }}>{String(value)}</div>
+                  <div key={label} style={{ background: 'var(--chip)', borderRadius: '8px', padding: '12px' }}>
+                    <div style={{ fontSize: '10px', color: 'var(--muted)', textTransform: 'uppercase', fontWeight: 600, marginBottom: '4px' }}>{label}</div>
+                    <div style={{ fontSize: '12px', color: 'var(--fg)', fontFamily: 'monospace', wordBreak: 'break-all' }}>{String(value)}</div>
                   </div>
                 ))}
               </div>
               {/* Claude Desktop / mcp.json config snippet */}
-              <div style={{ background: 'rgba(0,0,0,0.25)', borderRadius: '8px', padding: '14px' }}>
-                <div style={{ fontSize: '11px', color: '#888', fontWeight: 600, textTransform: 'uppercase', marginBottom: '8px' }}>
+              <div style={{ background: 'var(--chip)', borderRadius: '8px', padding: '14px' }}>
+                <div style={{ fontSize: '11px', color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase', marginBottom: '8px' }}>
                   Connect from Claude Desktop / any MCP client
                 </div>
-                <pre style={{ margin: 0, fontSize: '12px', color: '#d4d4d4', fontFamily: 'ui-monospace, monospace' }}>{JSON.stringify({
+                <pre style={{ margin: 0, fontSize: '12px', color: 'var(--fg)', fontFamily: 'ui-monospace, monospace' }}>{JSON.stringify({
                   mcpServers: {
                     'agentic-ide': {
                       url: `http://localhost:${mcpHostStatus?.port ?? 3101}/sse`
@@ -1914,9 +1914,9 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
             </div>
 
             {/* Tools list */}
-            <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '12px', padding: '20px' }}>
-              <h2 style={{ fontSize: '15px', color: '#fff', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', margin: '0 0 16px 0' }}>
-                <Settings size={15} style={{ color: '#007acc' }} />
+            <div style={{ background: 'rgba(var(--tint),0.03)', border: '1px solid rgba(var(--tint),0.07)', borderRadius: '12px', padding: '20px' }}>
+              <h2 style={{ fontSize: '15px', color: 'var(--fg)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', margin: '0 0 16px 0' }}>
+                <Settings size={15} style={{ color: 'var(--accent)' }} />
                 Exposed Tools
               </h2>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -1928,23 +1928,23 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                   { name: 'ask_agent',         description: 'Send a prompt to the local Ollama agent and return the reply' },
                   { name: 'get_project_info',  description: 'Return workspace root, open file, and active model info' }
                 ]).map((tool: any) => (
-                  <div key={tool.name} style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', padding: '10px 14px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px' }}>
-                    <code style={{ fontSize: '12px', color: '#4fc3f7', fontFamily: 'ui-monospace, monospace', whiteSpace: 'nowrap', marginTop: '1px' }}>{tool.name}</code>
-                    <span style={{ fontSize: '12px', color: '#888', lineHeight: 1.5 }}>{tool.description}</span>
+                  <div key={tool.name} style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', padding: '10px 14px', background: 'var(--chip)', borderRadius: '8px' }}>
+                    <code style={{ fontSize: '12px', color: 'var(--link)', fontFamily: 'ui-monospace, monospace', whiteSpace: 'nowrap', marginTop: '1px' }}>{tool.name}</code>
+                    <span style={{ fontSize: '12px', color: 'var(--muted)', lineHeight: 1.5 }}>{tool.description}</span>
                   </div>
                 ))}
               </div>
             </div>
 
             {/* Enable / Port config */}
-            <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '12px', padding: '20px' }}>
-              <h2 style={{ fontSize: '15px', color: '#fff', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', margin: '0 0 16px 0' }}>
-                <Settings size={15} style={{ color: '#888' }} />
+            <div style={{ background: 'rgba(var(--tint),0.03)', border: '1px solid rgba(var(--tint),0.07)', borderRadius: '12px', padding: '20px' }}>
+              <h2 style={{ fontSize: '15px', color: 'var(--fg)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', margin: '0 0 16px 0' }}>
+                <Settings size={15} style={{ color: 'var(--muted)' }} />
                 Configuration
               </h2>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', alignItems: 'end' }}>
                 <div>
-                  <label style={{ fontSize: '11px', color: '#888', fontWeight: 600, textTransform: 'uppercase', display: 'block', marginBottom: '6px' }}>Port</label>
+                  <label style={{ fontSize: '11px', color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase', display: 'block', marginBottom: '6px' }}>Port</label>
                   <input
                     type="number"
                     defaultValue={mcpHostConfig?.port ?? 3101}
@@ -1955,11 +1955,11 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
                       await (window.api as any).mcpHostSaveConfig(newCfg)
                       setMcpHostConfig(newCfg)
                     }}
-                    style={{ width: '100%', padding: '7px 10px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '6px', color: '#fff', fontSize: '12px', boxSizing: 'border-box' as const }}
+                    style={{ width: '100%', padding: '7px 10px', background: 'var(--chip)', border: '1px solid rgba(var(--tint),0.08)', borderRadius: '6px', color: 'var(--fg)', fontSize: '12px', boxSizing: 'border-box' as const }}
                   />
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <label style={{ fontSize: '13px', color: '#ccc', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <label style={{ fontSize: '13px', color: 'var(--fg)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <input
                       type="checkbox"
                       checked={mcpHostConfig?.enabled ?? true}
@@ -1985,7 +1985,7 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
           100% { transform: rotate(360deg); }
         }
         .stat-card {
-          background: rgba(37, 37, 38, 0.4);
+          background: var(--surface);
           border: 1px solid rgba(255, 255, 255, 0.05);
           backdrop-filter: blur(10px);
           border-radius: 12px;
@@ -2017,7 +2017,7 @@ export default function Dashboard({ models, sessions = [], rootPath }: Dashboard
           color: #555;
         }
         .usage-section {
-          background: rgba(30, 30, 30, 0.3);
+          background: var(--surface);
           border: 1px solid rgba(255, 255, 255, 0.03);
           border-radius: 12px;
           padding: 32px;

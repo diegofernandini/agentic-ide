@@ -3,8 +3,12 @@ import {
   ChevronLeft, ChevronRight, Search, TerminalSquare,
   Files, GitBranch, User, LayoutDashboard, Settings2,
   Plus, X, ArrowLeftRight, RefreshCw, LogOut,
-  FileCode, FileText, FileImage, FileKey, File
+  FileCode, FileText, FileImage, FileKey, File,
+  PanelLeft, PanelRight, Sun, Moon, Monitor, Cloud
 } from 'lucide-react'
+import Resizer from './components/Resizer'
+import { useThemePreference, ThemePreference } from './theme'
+import { modelLocation } from './models'
 import FileTree from './components/FileTree'
 import Editor from './components/Editor'
 import ChatPanel from './components/ChatPanel'
@@ -47,6 +51,18 @@ function getBreadcrumbs(path: string): string[] {
   return path.split('/').slice(-3)
 }
 
+const DEFAULT_LAYOUT = { explorer: 220, chat: 380, terminal: 180 }
+
+function readLayout(project: string | null): typeof DEFAULT_LAYOUT {
+  try {
+    const stored = localStorage.getItem(`layout:${project ?? ''}`)
+    if (stored) return { ...DEFAULT_LAYOUT, ...JSON.parse(stored) }
+  } catch {}
+  return DEFAULT_LAYOUT
+}
+
+const NEXT_THEME: Record<ThemePreference, ThemePreference> = { system: 'dark', dark: 'light', light: 'system' }
+
 export interface FileNode {
   name: string
   path: string
@@ -69,6 +85,8 @@ declare global {
       loadSessions: () => Promise<Session[] | null>
       saveSessions: (data: string) => Promise<void>
       getHistoricalSessions: () => Promise<Session[]>
+      platform?: { os: string; material: boolean }
+      setTheme?: (preference: string, theme: string) => Promise<void>
       getGitStatus: (p: string) => Promise<{ branch: string; ahead: number; behind: number; changes: { status: string; path: string }[] }>
       gitCommit: (p: string, msg: string) => Promise<{ success: boolean; error?: string }>
       gitGetStagedDiff: (p: string) => Promise<string>
@@ -138,6 +156,28 @@ export default function App() {
   }, [])
 
   const [terminalOpen, setTerminalOpen] = useState(true)
+  const [chatOpen, setChatOpen] = useState(true)
+  const [themePreference, setThemePreference] = useThemePreference()
+  const [layout, setLayout] = useState(() => readLayout(null))
+  const [branch, setBranch] = useState('')
+
+  // Panel sizes are remembered per project
+  useEffect(() => { setLayout(readLayout(rootPath)) }, [rootPath])
+
+  const resize = (panel: keyof typeof DEFAULT_LAYOUT, value: number) => {
+    setLayout(prev => {
+      const next = { ...prev, [panel]: value }
+      try { localStorage.setItem(`layout:${rootPath ?? ''}`, JSON.stringify(next)) } catch {}
+      return next
+    })
+  }
+
+  useEffect(() => {
+    if (!rootPath) { setBranch(''); return }
+    Promise.resolve(window.api.getGitStatus?.(rootPath))
+      .then(status => setBranch(status?.branch || ''))
+      .catch(() => setBranch(''))
+  }, [rootPath, tree])
   const [user, setUser] = useState<User | null>(null)
   const [loginLoading, setLoginLoading] = useState(false)
   const [showLoginForm, setShowLoginForm] = useState(false)
@@ -563,39 +603,51 @@ export default function App() {
     )
   }
 
+  const showSidebar = sidebarOpen && activeSidebar !== 'dashboard'
+  const location = modelLocation(model, models)
+  const isMac = window.api.platform?.os === 'darwin'
+  const ThemeIcon = themePreference === 'system' ? Monitor : themePreference === 'dark' ? Moon : Sun
+
   return (
     <div className="app">
-      {/* Top bar */}
-      <div className="topbar">
-        <div className="topbar-nav">
-          <button className="nav-btn" onClick={goBack} disabled={historyIdx <= 0} title="Go Back">
-            <ChevronLeft size={16} strokeWidth={1.8} />
+      {/* Title bar. Window buttons are drawn by the operating system. */}
+      <header className="titlebar">
+        <div className="titlebar-group">
+          <button className="icon-btn" onClick={goBack} disabled={historyIdx <= 0} title="Go back" aria-label="Go back">
+            <ChevronLeft size={15} strokeWidth={1.8} />
           </button>
-          <button className="nav-btn" onClick={goForward} disabled={historyIdx >= history.length - 1} title="Go Forward">
-            <ChevronRight size={16} strokeWidth={1.8} />
+          <button className="icon-btn" onClick={goForward} disabled={historyIdx >= history.length - 1} title="Go forward" aria-label="Go forward">
+            <ChevronRight size={15} strokeWidth={1.8} />
           </button>
+          <span className="titlebar-project">{rootPath ? rootPath.split(/[\\/]/).pop() : 'Agentic IDE'}</span>
         </div>
 
-        <div className="topbar-center">
-          <button className="quick-open-trigger" onClick={() => { setQuickOpen(true); setQuickQuery('') }}>
-            <Search size={13} strokeWidth={1.8} style={{ opacity: 0.5, flexShrink: 0 }} />
-            <span className="quick-open-label">
-              {openFile ? getBreadcrumbs(openFile).join(' › ') : 'Open file... (⌘P)'}
-            </span>
-          </button>
-        </div>
+        <button className="titlebar-search" onClick={() => { setQuickOpen(true); setQuickQuery('') }}>
+          <Search size={13} strokeWidth={1.8} />
+          <span>{openFile ? getBreadcrumbs(openFile).join(' › ') : 'Search files'}</span>
+          <kbd>{isMac ? '⌘P' : 'Ctrl+P'}</kbd>
+        </button>
 
-        <div className="topbar-right">
+        <div className="titlebar-group titlebar-group--end">
           <button
-            className={`nav-btn${terminalOpen ? ' nav-btn--active' : ''}`}
-            onClick={() => setTerminalOpen(o => !o)}
-            title="Toggle Terminal"
+            className="icon-btn"
+            onClick={() => setThemePreference(NEXT_THEME[themePreference])}
+            title={`Theme: ${themePreference}`}
+            aria-label={`Theme: ${themePreference}. Change theme`}
           >
-            <TerminalSquare size={16} strokeWidth={1.8} />
+            <ThemeIcon size={14} strokeWidth={1.8} />
           </button>
-          <span className="topbar-model">{model}</span>
+          <button className="icon-btn" aria-pressed={sidebarOpen} onClick={() => setSidebarOpen(o => !o)} title="Toggle side panel" aria-label="Toggle side panel">
+            <PanelLeft size={14} strokeWidth={1.8} />
+          </button>
+          <button className="icon-btn" aria-pressed={terminalOpen} onClick={() => setTerminalOpen(o => !o)} title="Toggle terminal" aria-label="Toggle terminal">
+            <TerminalSquare size={14} strokeWidth={1.8} />
+          </button>
+          <button className="icon-btn" aria-pressed={chatOpen} onClick={() => setChatOpen(o => !o)} title="Toggle chat" aria-label="Toggle chat">
+            <PanelRight size={14} strokeWidth={1.8} />
+          </button>
         </div>
-      </div>
+      </header>
 
       {/* Quick open overlay */}
       {quickOpen && (
@@ -632,13 +684,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Main 4-column layout */}
-      <div 
-        className="main-layout" 
-        style={{ 
-          gridTemplateColumns: (sidebarOpen && activeSidebar !== 'dashboard') ? '48px 220px 1fr 400px' : '48px 1fr 400px' 
-        } as React.CSSProperties}
-      >
+      <div className="main-layout">
         <div className="activity-bar">
           <button 
             className={`activity-btn ${activeSidebar === 'explorer' && sidebarOpen ? 'activity-btn--active' : ''}`}
@@ -646,10 +692,11 @@ export default function App() {
               if (activeSidebar === 'explorer') setSidebarOpen(!sidebarOpen)
               else { setActiveSidebar('explorer'); setSidebarOpen(true) }
             }}
+            aria-label="Explorer"
             data-tooltip="Explorer"
             data-tooltip-position="right"
           >
-            <Files size={22} strokeWidth={1.6} />
+            <Files size={17} strokeWidth={1.6} />
           </button>
           <button 
             className={`activity-btn ${activeSidebar === 'git' && sidebarOpen ? 'activity-btn--active' : ''}`}
@@ -657,10 +704,11 @@ export default function App() {
               if (activeSidebar === 'git') setSidebarOpen(!sidebarOpen)
               else { setActiveSidebar('git'); setSidebarOpen(true) }
             }}
+            aria-label="Source Control"
             data-tooltip="Source Control"
             data-tooltip-position="right"
           >
-            <GitBranch size={22} strokeWidth={1.6} />
+            <GitBranch size={17} strokeWidth={1.6} />
           </button>
 
           <div className="activity-bar-bottom">
@@ -670,30 +718,33 @@ export default function App() {
                 if (activeSidebar === 'account') setSidebarOpen(!sidebarOpen)
                 else { setActiveSidebar('account'); setSidebarOpen(true) }
               }}
-              data-tooltip="Accounts"
+              aria-label="Accounts"
+            data-tooltip="Accounts"
               data-tooltip-position="right"
             >
-              <User size={22} strokeWidth={1.6} />
+              <User size={17} strokeWidth={1.6} />
             </button>
             <button 
               className={`activity-btn ${activeSidebar === 'dashboard' ? 'activity-btn--active' : ''}`}
               onClick={() => setActiveSidebar('dashboard')}
-              data-tooltip="Dashboard"
+              aria-label="Dashboard"
+            data-tooltip="Dashboard"
               data-tooltip-position="right"
             >
-              <LayoutDashboard size={22} strokeWidth={1.6} />
+              <LayoutDashboard size={17} strokeWidth={1.6} />
             </button>
             <button 
               className="activity-btn" 
-              data-tooltip="Settings"
+              aria-label="Settings"
+            data-tooltip="Settings"
               data-tooltip-position="right"
             >
-              <Settings2 size={22} strokeWidth={1.6} />
+              <Settings2 size={17} strokeWidth={1.6} />
             </button>
           </div>
         </div>
 
-        <div className="sidebar" style={{ display: (sidebarOpen && activeSidebar !== 'dashboard') ? 'flex' : 'none' }}>
+        <div className="sidebar" style={{ display: showSidebar ? 'flex' : 'none', width: layout.explorer }}>
           {activeSidebar === 'explorer' ? (
             <>
               <div className="sidebar-header">
@@ -801,7 +852,7 @@ export default function App() {
                   
                   <div className="profile-stats">
                     <div className="stat-item">
-                      <span className="stat-value" style={{ fontSize: 12, color: user.token ? '#4ec9b0' : '#f48771' }}>
+                      <span className="stat-value" style={{ fontSize: 12, color: user.token ? 'var(--ok)' : 'var(--bad)' }}>
                         {user.token ? '✓ Active' : '✗ None'}
                       </span>
                       <span className="stat-label">Token</span>
@@ -827,6 +878,15 @@ export default function App() {
             </div>
           )}
         </div>
+        {showSidebar && (
+          <Resizer
+            label="Resize side panel" direction="x"
+            value={layout.explorer} min={180} max={400}
+            onChange={v => resize('explorer', v)}
+            onReset={() => resize('explorer', DEFAULT_LAYOUT.explorer)}
+            onCollapse={() => setSidebarOpen(false)}
+          />
+        )}
         <div className="center-column">
           {activeSidebar === 'dashboard' ? (
             <Dashboard models={models} sessions={sessions} rootPath={rootPath} />
@@ -882,12 +942,30 @@ export default function App() {
               />
             )}
           </div>
-          {terminalOpen && activeSidebar !== 'dashboard' && (
-            <TerminalPanel key={rootPath || 'empty'} cwd={rootPath} />
+          {terminalOpen && (
+            <Resizer
+              label="Resize terminal" direction="y" invert
+              value={layout.terminal} min={100} max={Math.round(window.innerHeight * 0.6)}
+              onChange={v => resize('terminal', v)}
+              onReset={() => resize('terminal', DEFAULT_LAYOUT.terminal)}
+              onCollapse={() => setTerminalOpen(false)}
+            />
           )}
+          {/* Hidden rather than unmounted so sessions keep running */}
+          <TerminalPanel key={rootPath || 'empty'} cwd={rootPath} height={layout.terminal} hidden={!terminalOpen} />
             </>
           )}
         </div>
+        {chatOpen && (
+          <Resizer
+            label="Resize chat" direction="x" invert
+            value={layout.chat} min={300} max={640}
+            onChange={v => resize('chat', v)}
+            onReset={() => resize('chat', DEFAULT_LAYOUT.chat)}
+            onCollapse={() => setChatOpen(false)}
+          />
+        )}
+        <div className="chat-column" style={{ width: layout.chat, display: chatOpen ? 'flex' : 'none' }}>
         <ChatPanel
           model={model}
           models={models}
@@ -906,7 +984,17 @@ export default function App() {
           openFiles={tabs}
           activeFile={openFile}
         />
+        </div>
       </div>
+
+      <footer className="statusbar">
+        {branch && <span className="statusbar-item"><GitBranch size={11} strokeWidth={2} />{branch}</span>}
+        <span className={`statusbar-item push-right statusbar-model statusbar-model--${location}`} role="status">
+          {location === 'local' ? <span aria-hidden="true">●</span> : <Cloud size={12} strokeWidth={2} />}
+          {location === 'local' ? 'Local' : location === 'cloud' ? 'Cloud · data leaves this machine' : 'Auto · may use cloud'}
+          {model && ` · ${model === 'auto' ? 'Auto model' : model}`}
+        </span>
+      </footer>
     </div>
   )
 }

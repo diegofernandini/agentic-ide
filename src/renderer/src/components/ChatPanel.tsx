@@ -1,5 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react'
-import { Plus, History, Trash2, Paperclip, Send, Zap, Copy, FilePlus, FileDiff, CheckCircle2, RotateCcw, X, Bot, ClipboardList, Bug, Layers, MessageCircleQuestion, Database, Settings2 } from 'lucide-react'
+import { Plus, History, Zap, Copy, FilePlus, FileDiff, CheckCircle2, RotateCcw, X, Bot, ClipboardList, Bug, Layers, MessageCircleQuestion, Database, MoreHorizontal, ArrowUp, Cloud, ChevronDown, Check, Undo2, Paperclip } from 'lucide-react'
+import ChatHistory, { Modal } from './ChatHistory'
+import { isCloudModel, modelLocation } from '../models'
 import { filterMcpToolsForIntent } from './mcpToolFiltering'
 import { buildMcpToolGuidance } from './mcpToolGuidance'
 import { parsePlainTextToolCalls } from './ollamaToolCallParsing'
@@ -35,6 +37,10 @@ interface WriteAction {
   accepted: boolean | null
   prevContent?: string
   error?: string
+  /** false while the change is only proposed and not yet on disk */
+  applied?: boolean
+  /** true when the file did not exist before this change */
+  isNew?: boolean
 }
 
 interface PendingMcpCall {
@@ -61,6 +67,7 @@ interface Session {
   createdAt: number
   lastActive: number
   isDeleted?: boolean
+  isCleared?: boolean
   workspace?: string | null
   tabs?: string[]
   openFile?: string | null
@@ -93,6 +100,11 @@ declare global {
       writeFile: (p: string, content: string) => Promise<boolean>
       readFile: (p: string) => Promise<string>
       listFiles: (p: string) => Promise<string[]>
+      deleteFile: (p: string) => Promise<boolean>
+      fileExists?: (p: string) => Promise<boolean>
+      getGitStatus: (p: string) => Promise<{ branch: string; ahead: number; behind: number; changes: { status: string; path: string }[] }>
+      platform?: { os: string; material: boolean }
+      setTheme?: (preference: string, theme: string) => Promise<void>
       loadSessions: () => Promise<Session[] | null>
       saveSessions: (data: string) => Promise<void>
       listBackups: () => Promise<string[]>
@@ -376,14 +388,14 @@ function MessageContent({ content, writes, executes, onAccept, onRevert, onOpenD
       // If no matching exec (blocked in ask/plan modes), show as a suggestion
       if (!exec) {
         parts.push(
-          <div key={match.index} style={{ margin: '8px 0', padding: '10px 12px', background: 'rgba(255,255,255,0.04)', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.08)', fontSize: '12px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px', color: '#a8a29e' }}>
+          <div key={match.index} style={{ margin: '8px 0', padding: '10px 12px', background: 'rgba(var(--tint),0.04)', borderRadius: '6px', border: '1px solid rgba(var(--tint),0.08)', fontSize: '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px', color: 'var(--muted)' }}>
               <Zap size={12} strokeWidth={2} />
               <span>Suggested command:</span>
             </div>
             <code style={{ background: 'rgba(0,0,0,0.3)', padding: '2px 6px', borderRadius: '3px', fontSize: '11px' }}>{command}</code>
-            <div style={{ marginTop: '6px', fontSize: '11px', color: '#888' }}>
-              Switch to <strong style={{ color: '#60a5fa' }}>Agent</strong> mode to execute this command.
+            <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--muted)' }}>
+              Switch to <strong style={{ color: 'var(--link)' }}>Agent</strong> mode to execute this command.
             </div>
           </div>
         )
@@ -393,7 +405,7 @@ function MessageContent({ content, writes, executes, onAccept, onRevert, onOpenD
 
       if (exec.status !== 'pending') {
         parts.push(
-          <div key={match.index} style={{ margin: '8px 0', fontSize: '11px', color: '#888', display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div key={match.index} style={{ margin: '8px 0', fontSize: '11px', color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: '6px' }}>
             {exec.status === 'completed' ? <CheckCircle2 size={12} color="#10b981" /> : 
              exec.status === 'error' ? <RotateCcw size={12} color="#ef4444" /> : 
              <div className="toolbar-spinner" style={{width: 10, height: 10, borderBottomColor: 'transparent'}} />}
@@ -405,21 +417,9 @@ function MessageContent({ content, writes, executes, onAccept, onRevert, onOpenD
       }
 
       parts.push(
-        <div key={match.index} className="write-block">
-          <div className="write-block-header">
-            <div className="write-block-info">
-              <span className="write-block-icon"><Zap size={13} strokeWidth={2} /></span>
-              <span className="write-block-file">{command}</span>
-              <span className="write-block-type">execute</span>
-            </div>
-            <div className="write-block-actions">
-              <div className="write-pending-actions">
-                <button className="write-btn write-btn--revert" onClick={() => onExecuteCancel?.(command)}>Cancel</button>
-                <button className="write-btn write-btn--accept" onClick={() => onExecuteAllow?.(command, false)}>Allow</button>
-                <button className="write-btn write-btn--accept" onClick={() => onExecuteAllow?.(command, true)}>Always</button>
-              </div>
-            </div>
-          </div>
+        <div key={match.index} className="step-line">
+          <Zap size={12} strokeWidth={2} />
+          <span>Waiting for approval: <code>{command}</code></span>
         </div>
       )
       last = blockRe.lastIndex
@@ -443,14 +443,9 @@ function MessageContent({ content, writes, executes, onAccept, onRevert, onOpenD
           <div className="write-block-actions">
             {write && write.accepted !== null ? (
               <div className={`write-status-pill ${write.accepted ? 'pill--accepted' : 'pill--reverted'}`}>
-                {write.accepted ? <><CheckCircle2 size={10} strokeWidth={2.5} /> Accepted</> : <><RotateCcw size={10} strokeWidth={2.5} /> Reverted</>}
+                {write.accepted ? <><CheckCircle2 size={10} strokeWidth={2.5} /> Kept</> : <><RotateCcw size={10} strokeWidth={2.5} /> Undone</>}
               </div>
-            ) : (
-              <div className="write-pending-actions">
-                <button className="write-btn write-btn--revert" onClick={() => onRevert(filePath)}>Discard</button>
-                <button className="write-btn write-btn--accept" onClick={() => onAccept(filePath)}>Apply</button>
-              </div>
-            )}
+            ) : write ? <span className="write-block-type">to review</span> : null}
           </div>
         </div>
       </div>
@@ -560,16 +555,17 @@ export default function ChatPanel({
   useEffect(() => { modelRef.current = model }, [model])
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editingName, setEditingName] = useState('')
-  const [historySearch, setHistorySearch] = useState('')
-  const [showDeleted, setShowDeleted] = useState(false)
   const [showForensics, setShowForensics] = useState(false)
-  const [showModeMenu, setShowModeMenu] = useState(false)
+  const [menu, setMenu] = useState<'mode' | 'model' | 'permission' | 'more' | null>(null)
+  const [slashIndex, setSlashIndex] = useState(0)
+  const [consentFor, setConsentFor] = useState<string | null>(null)
   const [showAgentSettings, setShowAgentSettings] = useState(false)
   const [maxAgentIterations, setMaxAgentIterations] = useState(getStoredMaxAgentIterations)
   const [requireMcpApproval, setRequireMcpApproval] = useState(getStoredMcpApprovalRequired)
   const [pendingMcpBatch, setPendingMcpBatch] = useState<PendingMcpBatch | null>(null)
   const pendingMcpBatchRef = useRef<PendingMcpBatch | null>(null)
   const [backups, setBackups] = useState<any[]>([])
+  const [confirmBackup, setConfirmBackup] = useState<string | null>(null)
   const [attachments, setAttachments] = useState<{ name: string; base64: string; type: string }[]>([])
   const [isDragging, setIsDragging] = useState(false)
   const hasLoadedRef = useRef(false)
@@ -777,7 +773,7 @@ export default function ChatPanel({
 
   function setMode(mode: AgentMode) {
     setSessions(prev => prev.map(s => s.id === activeId ? { ...s, mode, lastActive: Date.now() } : s))
-    setShowModeMenu(false)
+    setMenu(null)
   }
 
   function addSession() {
@@ -789,7 +785,7 @@ export default function ChatPanel({
   }
 
   function restoreSession(id: string) {
-    setSessions(prev => prev.map(s => s.id === id ? { ...s, isDeleted: false, lastActive: Date.now() } : s))
+    setSessions(prev => prev.map(s => s.id === id ? { ...s, isDeleted: false, isCleared: false, lastActive: Date.now() } : s))
     setActiveId(id)
   }
 
@@ -800,11 +796,11 @@ export default function ChatPanel({
   }
 
   async function applyBackup(name: string) {
-    if (!confirm(`Restore history from ${name}? This will overwrite your current active sessions.`)) return
     const restored = await window.api.restoreBackup(name)
     if (restored) {
       setSessions(restored)
       setActiveId(restored[0].id)
+      setConfirmBackup(null)
       setShowForensics(false)
       setShowHistory(false)
     }
@@ -827,7 +823,19 @@ export default function ChatPanel({
   }
 
   function clearSession() {
-    setSessions(prev => prev.map(s => s.id === activeId ? { ...s, messages: [], lastActive: Date.now() } : s))
+    setSessions(prev => {
+      const current = prev.find(s => s.id === activeId)
+      if (!current || current.messages.length === 0) return prev
+      // Keep a restorable copy of what is being cleared
+      const copy: Session = {
+        ...newSession(prev.length + 1, current.mode, current.workspace ?? null),
+        name: `${current.name} (before Clear Chat)`,
+        messages: current.messages,
+        isDeleted: true,
+        isCleared: true
+      }
+      return [...prev.map(s => s.id === activeId ? { ...s, messages: [], lastActive: Date.now() } : s), copy]
+    })
   }
 
   function startRename(id: string, name: string) {
@@ -839,10 +847,6 @@ export default function ChatPanel({
     setSessions(prev => prev.map(s => s.id === editingId ? { ...s, name: editingName.trim() || s.name } : s))
     setEditingId(null)
   }
-
-  const filteredHistory = sessions
-    .filter(s => (showDeleted || !s.isDeleted) && s.name.toLowerCase().includes(historySearch.toLowerCase()))
-    .sort((a, b) => b.lastActive - a.lastActive)
 
   async function buildSystemPrompt(activeMcpTools: any[], mode?: AgentMode): Promise<string> {
     const sessionMode = mode ?? activeSession.mode
@@ -1727,6 +1731,8 @@ Rules:
       const abs = filePath.startsWith(rootPath) ? filePath : joinPath(rootPath, filePath.replace(/^\//, ''))
       let prevContent: string | undefined
       try { prevContent = await window.api.readFile(abs) } catch {}
+      // readFile returns '' for missing files, so existence is checked separately
+      const isNew = (await window.api.fileExists?.(abs)) === false
       
       let finalContent = blockContent
       if (type === 'replace' && prevContent) {
@@ -1752,7 +1758,7 @@ Rules:
         if (openFile && abs === openFile) onWriteFile(finalContent)
         if (isPlanMode && isPlanFile && onOpenFile) onOpenFile(abs)
       }
-      writes.push({ path: abs, content: finalContent, accepted: null, prevContent })
+      writes.push({ path: abs, content: finalContent, accepted: null, prevContent, applied: autopilotRef.current, isNew })
     }
     if (writes.length > 0) onRefreshTree()
     return { writes, executes }
@@ -1761,7 +1767,7 @@ Rules:
   async function handleAccept(msgIdx: number, filePath: string) {
     const write = messages[msgIdx].writes?.find(w => w.path.endsWith(filePath) || w.path === filePath)
     if (!write) return
-    if (!autopilot) {
+    if (write.applied === false || (write.applied === undefined && !autopilot)) {
       await window.api.writeFile(write.path, write.content)
       if (openFile && write.path === openFile) onWriteFile(write.content)
       onRefreshTree()
@@ -1773,10 +1779,18 @@ Rules:
 
   async function handleRevert(msgIdx: number, filePath: string) {
     const write = messages[msgIdx].writes?.find(w => w.path.endsWith(filePath) || w.path === filePath)
-    if (!write || write.prevContent === undefined) return
-    await window.api.writeFile(write.path, write.prevContent)
-    if (openFile && write.path === openFile) onWriteFile(write.prevContent)
-    onRefreshTree()
+    if (!write) return
+    // A change that was never written needs nothing on disk to be undone
+    if (write.applied !== false) {
+      if (write.isNew) {
+        // The agent created this file
+        await window.api.deleteFile(write.path)
+      } else if (write.prevContent !== undefined) {
+        await window.api.writeFile(write.path, write.prevContent)
+        if (openFile && write.path === openFile) onWriteFile(write.prevContent)
+      }
+      onRefreshTree()
+    }
     setMessages(prev => prev.map((m, i) => i === msgIdx ? {
       ...m, writes: m.writes?.map(w => w.path === write.path ? { ...w, accepted: false } : w)
     } : m))
@@ -1862,8 +1876,79 @@ Rules:
     setAttachments(prev => prev.filter((_, i) => i !== index))
   }
 
+  const location = modelLocation(model, models)
+  const consentKey = `cloudConsent:${rootPath ?? ''}`
+  const hasCloudConsent = () => localStorage.getItem(consentKey) === 'yes'
+
+  function chooseModel(name: string) {
+    setMenu(null)
+    if (isCloudModel(name) && !hasCloudConsent()) setConsentFor(name)
+    else onModelChange(name)
+  }
+
+  function submit() {
+    if (loading || pendingMcpBatch || !input.trim() || !model) return
+    if (location !== 'local' && !hasCloudConsent()) { setConsentFor(model); return }
+    send()
+  }
+
+  function allowCloud() {
+    localStorage.setItem(consentKey, 'yes')
+    if (consentFor) onModelChange(consentFor)
+    setConsentFor(null)
+  }
+
+  function stayLocal() {
+    const local = models.find(m => !isCloudModel(m))
+    if (location !== 'local' && local) onModelChange(local)
+    setConsentFor(null)
+  }
+
+  function setPermission(next: boolean) {
+    setAutopilot(next)
+    autopilotRef.current = next
+    setMenu(null)
+  }
+
+  const slashCommands = [
+    { command: '/diagram', label: 'Flow or architecture diagram in Figma', kind: 'diagram' as const },
+    { command: '/screen', label: 'Screen or component in Figma', kind: 'screen' as const },
+    { command: '/from-file', label: openFile ? 'Figma visual from the open file' : 'Figma visual from the workspace', kind: 'current-file' as const },
+  ]
+  const slashMatches = /^\/[\w-]*$/.test(input) ? slashCommands.filter(c => c.command.startsWith(input)) : []
+
+  const runSlash = (kind: 'diagram' | 'screen' | 'current-file') => {
+    setSlashIndex(0)
+    injectQuickPrompt(buildVisualPrompt(kind))
+  }
+
+  const pendingWrites = messages.flatMap((m, msgIdx) => (m.writes ?? []).filter(w => w.accepted === null).map(write => ({ msgIdx, write })))
+  const pendingExecutes = messages.flatMap((m, msgIdx) => (m.executes ?? []).map((exec, execIdx) => ({ msgIdx, execIdx, exec })).filter(e => e.exec.status === 'pending'))
+  const relativePath = (path: string) => rootPath ? path.replace(rootPath + '/', '') : path
+
+  async function decideAll(keep: boolean) {
+    // Undo newest first, so a file changed twice ends at its original content
+    for (const { msgIdx, write } of keep ? pendingWrites : [...pendingWrites].reverse()) {
+      await (keep ? handleAccept(msgIdx, write.path) : handleRevert(msgIdx, write.path))
+    }
+  }
+
   function handleKey(e: React.KeyboardEvent) {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() }
+    if (slashMatches.length > 0) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        const step = e.key === 'ArrowDown' ? 1 : -1
+        setSlashIndex(i => (i + step + slashMatches.length) % slashMatches.length)
+        return
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault()
+        runSlash(slashMatches[Math.min(slashIndex, slashMatches.length - 1)].kind)
+        return
+      }
+      if (e.key === 'Escape') { setInput(''); return }
+    }
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() }
   }
 
   function injectQuickPrompt(prompt: string) {
@@ -2050,7 +2135,7 @@ Rules:
             <span className="chat-dropzone-text">
               Drop images or text files here
               {!isModelMultimodal(model) && (
-                <div style={{ color: '#ffd685', marginTop: '6px', fontSize: '11px', fontWeight: 'normal' }}>
+                <div style={{ color: 'var(--warn)', marginTop: '6px', fontSize: '11px', fontWeight: 'normal' }}>
                   ⚠️ Model {model} may not support images
                 </div>
               )}
@@ -2058,36 +2143,31 @@ Rules:
           </div>
         </div>
       )}
-      <div className="session-bar">
-        <div className="session-tabs">
-          {sessions.filter(s => !s.isDeleted).map(s => (
-            <div 
-              key={s.id} 
-              className={`session-tab ${s.id === activeId ? 'session-tab--active' : ''}`} 
-              onClick={() => setActiveId(s.id)}
-              onDoubleClick={() => startRename(s.id, s.name)}
-            >
-              {editingId === s.id ? (
-                <input autoFocus className="session-tab-input" value={editingName} onChange={e => setEditingName(e.target.value)} onBlur={saveRename} onKeyDown={e => e.key === 'Enter' && saveRename()} />
-              ) : (
-                <span className="session-tab-name" title={s.name}>{s.name}</span>
-              )}
-              <button className="session-tab-close" onClick={e => { e.stopPropagation(); closeSession(s.id) }}>
-                <X size={10} strokeWidth={2.5} />
-              </button>
+      <div className="panel-bar chat-header">
+        <span className="chat-title" title={activeSession.name}>
+          <strong>Chat</strong> · {editingId === activeSession.id ? (
+            <input autoFocus aria-label="Conversation name" value={editingName} onChange={e => setEditingName(e.target.value)} onBlur={saveRename} onKeyDown={e => e.key === 'Enter' && saveRename()} />
+          ) : (
+            <span onDoubleClick={() => startRename(activeSession.id, activeSession.name)}>{activeSession.name}</span>
+          )}
+        </span>
+        <button className="icon-btn" onClick={addSession} aria-label="New chat" title="New chat">
+          <Plus size={14} strokeWidth={2} />
+        </button>
+        <button className="icon-btn" aria-pressed={showHistory} onClick={() => setShowHistory(true)} aria-label="History" title="History">
+          <History size={14} strokeWidth={1.8} />
+        </button>
+        <div className="menu-anchor">
+          <button className="icon-btn" aria-expanded={menu === 'more'} onClick={() => setMenu(menu === 'more' ? null : 'more')} aria-label="More actions" title="More actions">
+            <MoreHorizontal size={14} strokeWidth={2} />
+          </button>
+          {menu === 'more' && (
+            <div className="popover popover--down popover--end">
+              <button className="menu-item" onClick={() => { startRename(activeSession.id, activeSession.name); setMenu(null) }}>Rename chat</button>
+              <button className="menu-item" onClick={() => { clearSession(); setMenu(null) }}>Clear chat (kept in History)</button>
+              <button className="menu-item" onClick={() => { setShowAgentSettings(v => !v); setMenu(null) }}>Agent settings</button>
             </div>
-          ))}
-        </div>
-        <div className="session-actions">
-          <button className="chat-action-btn" onClick={addSession} data-tooltip="New Session: Start a clean chat conversation">
-            <Plus size={14} strokeWidth={2} />
-          </button>
-          <button className="chat-action-btn" onClick={() => setShowHistory(h => !h)} data-tooltip="Session History: Browse and restore past chat sessions" data-tooltip-align="right">
-            <History size={14} strokeWidth={1.8} />
-          </button>
-          <button className="chat-action-btn" onClick={clearSession} data-tooltip="Clear Chat: Reset message history in current session" data-tooltip-align="right">
-            <Trash2 size={14} strokeWidth={1.8} />
-          </button>
+          )}
         </div>
       </div>
 
@@ -2102,447 +2182,313 @@ Rules:
 
       {/* Messages Area */}
       <div className="chat-messages">
+        {messages.length === 0 && !loading && (
+          <div className="chat-empty">Ask about this project<br />or describe a change.</div>
+        )}
         {messages.map((m, i) => {
           if (m.role === 'tool') {
             const cleanName = m.name?.replace(/^mcp__([a-zA-Z0-9_-]+)__/, '') || m.name || 'tool'
             const serverName = m.name?.match(/^mcp__([a-zA-Z0-9_-]+)__/)?.[1] || 'mcp'
             return (
-              <div key={`msg-${activeId}-${i}`} className="chat-msg chat-msg--tool">
-                <div className="chat-msg-header">
-                  <span className="chat-role" style={{ color: '#4ec9b0' }}>
-                    TOOL ({serverName.toUpperCase()})
-                  </span>
-                  <span className="chat-time">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                </div>
-                <div className="chat-msg-bubble chat-msg-bubble--tool" style={{ backgroundColor: 'rgba(78, 201, 176, 0.04)', border: '1px solid rgba(78, 201, 176, 0.15)', color: '#ccc' }}>
-                  <div className="mcp-tool-call-header" style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', marginBottom: '8px', borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '6px', width: '100%' }}>
-                    <Database size={12} className="mcp-tool-call-icon" style={{ color: '#4ec9b0', flexShrink: 0 }} />
-                    <span style={{ color: '#aaa' }}>Called <code>{cleanName}</code></span>
-                    {m.toolStatus === 'running' && <span className="mcp-tool-status mcp-tool-status--running" style={{ marginLeft: 'auto', background: 'rgba(206,145,120,0.1)', color: '#ce9178', padding: '1px 5px', borderRadius: '3px', fontSize: '9px' }}>Executing...</span>}
-                    {m.toolStatus === 'completed' && <span className="mcp-tool-status mcp-tool-status--completed" style={{ marginLeft: 'auto', background: 'rgba(78,201,176,0.1)', color: '#4ec9b0', padding: '1px 5px', borderRadius: '3px', fontSize: '9px' }}>Success</span>}
-                  </div>
-                  <pre className="mcp-tool-output-pre" style={{ margin: 0, overflowX: 'auto', maxHeight: '250px', fontSize: '11px', fontFamily: 'monospace', padding: '8px', background: 'rgba(0,0,0,0.2)', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.03)' }}>
-                    <code>{m.content}</code>
-                  </pre>
-                </div>
-              </div>
+              <details key={`msg-${activeId}-${i}`} className="step">
+                <summary>
+                  <Database size={12} />
+                  <span>Called <code>{serverName}.{cleanName}</code>{m.toolStatus === 'running' ? '…' : ''}</span>
+                </summary>
+                <pre><code>{m.content}</code></pre>
+              </details>
+            )
+          }
+
+          if (m.isToolOutput) {
+            return (
+              <details key={`msg-${activeId}-${i}`} className="step">
+                <summary><Zap size={12} /><span>Terminal output</span></summary>
+                <MessageContent content={m.content} onAccept={() => {}} onRevert={() => {}} />
+              </details>
             )
           }
 
           return (
-            <div key={`msg-${activeId}-${i}`} className={`chat-msg chat-msg--${m.role} ${m.isToolOutput ? 'chat-msg--tool-output' : ''}`}>
-              <div className="chat-msg-header">
-                <span className="chat-role" style={m.isToolOutput ? { color: '#a8a29e' } : {}}>{m.isToolOutput ? 'TERMINAL' : m.role.toUpperCase()}</span>
-                <span className="chat-time">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-              </div>
-              <div className="chat-msg-bubble" style={m.isToolOutput ? { backgroundColor: '#2d2d2d', border: '1px solid #444', color: '#ccc' } : {}}>
-                <MessageContent 
-                  content={m.content} 
-                  writes={m.writes}
-                  executes={m.executes}
-                  onAccept={p => handleAccept(i, p)}
-                  onRevert={p => handleRevert(i, p)}
-                  onOpenDiff={onOpenDiff}
-                  onExecuteAllow={(cmd, always) => handleExecuteAllow(i, m.executes?.findIndex(e => e.command === cmd) ?? -1, cmd, always)}
-                  onExecuteCancel={(cmd) => handleExecuteCancel(i, m.executes?.findIndex(e => e.command === cmd) ?? -1)}
-                />
-                {m.tool_calls && m.tool_calls.length > 0 && (
-                  <div className="mcp-tool-calls-container" style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '4px', width: '100%' }}>
-                    {m.tool_calls.map((tc: any, tcIdx: number) => {
-                      const match = tc.function.name.match(/^mcp__([a-zA-Z0-9_-]+)__(.+)$/)
-                      const server = match ? match[1] : 'mcp'
-                      const tool = match ? match[2] : tc.function.name
-                      return (
-                        <div key={tcIdx} className="mcp-tool-call-indicator" style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)', padding: '5px 8px', borderRadius: '4px', color: '#ccc' }}>
-                          <Database size={11} style={{ color: '#4ec9b0', flexShrink: 0 }} />
-                          <span>Using tool: <strong style={{ color: '#4fc1ff' }}>{server}.{tool}</strong></span>
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-                {m.images && m.images.length > 0 && (
-                  <div className="chat-msg-images">
-                    {m.images.map((img, idx) => (
-                      <img key={idx} src={img} className="chat-msg-image" alt="attachment" onClick={() => window.open(img)} />
-                    ))}
-                  </div>
-                )}
-                {(m.writes || m.elapsed) && (
-                  <div className="msg-meta">
-                    {m.writes && <span className="msg-writes">{m.writes.length} patches</span>}
-                    {m.elapsed && <span className="msg-elapsed">{m.elapsed.toFixed(1)}s</span>}
-                  </div>
-                )}
-              </div>
+            <div key={`msg-${activeId}-${i}`} className={`msg msg--${m.role}`}>
+              <span className="sr-only">{m.role === 'user' ? 'You' : 'Assistant'}:</span>
+              <MessageContent
+                content={m.content}
+                writes={m.writes}
+                executes={m.executes}
+                onAccept={p => handleAccept(i, p)}
+                onRevert={p => handleRevert(i, p)}
+                onOpenDiff={onOpenDiff}
+              />
+              {m.tool_calls?.map((tc: any, tcIdx: number) => (
+                <div key={tcIdx} className="step-line">
+                  <Database size={12} />
+                  <span>Using tool <code>{tc.function.name.replace(/^mcp__([a-zA-Z0-9_-]+)__/, '$1.')}</code></span>
+                </div>
+              ))}
+              {m.images && m.images.length > 0 && (
+                <div className="chat-msg-images">
+                  {m.images.map((img, idx) => (
+                    <img key={idx} src={img} className="chat-msg-image" alt="attachment" onClick={() => window.open(img)} />
+                  ))}
+                </div>
+              )}
+              {m.elapsed ? <div className="msg-elapsed">{m.elapsed.toFixed(1)}s</div> : null}
             </div>
           )
         })}
-        {pendingMcpBatch?.sessionId === activeId && (
-          <div className="chat-msg chat-msg--assistant">
-            <div className="chat-msg-header">
-              <span className="chat-role" style={{ color: '#dcdcaa' }}>MCP APPROVAL REQUIRED</span>
-            </div>
-            <div className="chat-msg-bubble" style={{ border: '1px solid rgba(220, 220, 170, 0.3)' }}>
-              <div style={{ fontSize: '12px', marginBottom: '8px', color: '#ccc' }}>
-                Review each MCP request before it runs.
-              </div>
-              {pendingMcpBatch.calls.map((call, index) => (
-                <div key={call.toolCall.id} style={{ marginTop: '8px', padding: '9px', background: 'rgba(255,255,255,0.03)', borderRadius: '5px' }}>
-                  <div style={{ color: '#4fc1ff', fontSize: '12px', marginBottom: '5px' }}>
-                    {call.serverName}.{call.toolName}
-                  </div>
-                  <pre style={{ margin: '0 0 8px', maxHeight: '140px', overflow: 'auto', whiteSpace: 'pre-wrap', fontSize: '11px', color: '#aaa' }}>
-                    {JSON.stringify(call.args, null, 2)}
-                  </pre>
-                  {call.status === 'pending' ? (
-                    <div className="write-pending-actions">
-                      <button className="write-btn write-btn--revert" onClick={() => handleMcpToolDecision(index, false)}>Deny</button>
-                      <button className="write-btn write-btn--accept" onClick={() => handleMcpToolDecision(index, true)}>Approve & Run</button>
-                    </div>
-                  ) : (
-                    <div style={{ fontSize: '11px', color: call.status === 'running' ? '#ce9178' : '#4ec9b0' }}>
-                      {call.status === 'running' ? 'Executing...' : call.result}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
         {loading && (
-          <div className="chat-msg chat-msg--assistant">
-            <div className="chat-msg-header">
-              <span className="chat-role">AGENT</span>
-              <div className="toolbar-spinner" style={{ marginLeft: 8 }} />
-              {isWaitingFirstToken && (
-                <span className="agent-loading-status" style={{ fontSize: '11px', color: '#888', fontStyle: 'italic', marginLeft: '12px', opacity: 0.8 }}>
-                  {statusText}
-                </span>
-              )}
-            </div>
+          <div className="step-line" role="status">
+            <span className="pulse" aria-hidden="true" />
+            <span>{isWaitingFirstToken ? statusText : 'Working…'}</span>
           </div>
         )}
         <div ref={bottomRef} />
       </div>
 
-      <div className="chat-input-container">
+      <div className="chat-dock">
         {routerRec && !routerRec.isOptimal && routerRec.recommendedModelToPull && (
-          <div style={{
-            background: 'rgba(255, 170, 0, 0.1)',
-            border: '1px solid rgba(255, 170, 0, 0.3)',
-            borderRadius: '8px',
-            padding: '8px 12px',
-            margin: '8px 12px 0 12px',
-            fontSize: '12px',
-            color: '#ffcc00',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '8px'
-          }}>
+          <div className="notice">
             <span>
-              💡 <strong>Task Router ({routerRec.taskCategory}):</strong> Installed models scored {routerRec.suitabilityScore}/100. Recommended free open model: <code>{routerRec.recommendedModelToPull}</code>
+              <strong>Task router ({routerRec.taskCategory}):</strong> installed models scored {routerRec.suitabilityScore}/100. Suggested: <code>{routerRec.recommendedModelToPull}</code>
             </span>
-            <button
-              onClick={() => handlePullModel(routerRec.recommendedModelToPull!)}
-              disabled={pullingModel !== null}
-              style={{
-                background: '#007acc',
-                color: '#fff',
-                border: 'none',
-                borderRadius: '4px',
-                padding: '4px 10px',
-                fontSize: '11px',
-                fontWeight: 600,
-                cursor: 'pointer',
-                whiteSpace: 'nowrap'
-              }}
-            >
-              {pullingModel === routerRec.recommendedModelToPull ? 'Pulling...' : `Pull ${routerRec.recommendedModelToPull}`}
+            <button className="btn" onClick={() => handlePullModel(routerRec.recommendedModelToPull!)} disabled={pullingModel !== null}>
+              {pullingModel === routerRec.recommendedModelToPull ? 'Pulling…' : 'Pull model'}
             </button>
           </div>
         )}
-        {pullStatus && (
-          <div style={{
-            background: 'rgba(0, 122, 204, 0.15)',
-            border: '1px solid rgba(0, 122, 204, 0.3)',
-            borderRadius: '6px',
-            padding: '6px 12px',
-            margin: '4px 12px 0 12px',
-            fontSize: '11px',
-            color: '#4fc3f7'
-          }}>
-            ℹ️ {pullStatus}
+        {pullStatus && <div className="notice" role="status">{pullStatus}</div>}
+        {!rootPath && <div className="notice notice--bad">No project folder open. Files will not be written.</div>}
+
+        {pendingExecutes.map(({ msgIdx, execIdx, exec }) => (
+          <div key={`${msgIdx}-${execIdx}`} className="card">
+            <div className="card-head"><strong>Run this command?</strong></div>
+            <pre className="card-code">{exec.command}</pre>
+            <div className="card-actions">
+              <button className="btn btn--primary" onClick={() => handleExecuteAllow(msgIdx, execIdx, exec.command, false)}>Allow once</button>
+              <button className="btn" onClick={() => handleExecuteAllow(msgIdx, execIdx, exec.command, true)}>Always allow</button>
+              <button className="btn" onClick={() => handleExecuteCancel(msgIdx, execIdx)}>Skip</button>
+            </div>
+          </div>
+        ))}
+
+        {pendingMcpBatch?.sessionId === activeId && pendingMcpBatch.calls.map((call, index) => (
+          <div key={call.toolCall.id} className="card">
+            <div className="card-head"><strong>Use a {call.serverName} tool?</strong></div>
+            <pre className="card-code">{`${call.toolName}\n${JSON.stringify(call.args, null, 2)}`}</pre>
+            {call.status === 'pending' ? (
+              <div className="card-actions">
+                <button className="btn btn--primary" onClick={() => handleMcpToolDecision(index, true)}>Allow once</button>
+                <button className="btn" onClick={() => handleMcpToolDecision(index, false)}>Skip</button>
+              </div>
+            ) : (
+              <div className="card-actions card-result">{call.status === 'running' ? 'Running…' : call.result}</div>
+            )}
+          </div>
+        ))}
+
+        {pendingWrites.length > 0 && (
+          <div className="card">
+            <div className="card-head">
+              <span>{pendingWrites.length} {pendingWrites.length === 1 ? 'file' : 'files'} changed</span>
+              <button className="btn btn--primary push-right" onClick={() => decideAll(true)}>Keep all</button>
+              <button className="btn" onClick={() => decideAll(false)}>Undo all</button>
+            </div>
+            <ul className="card-files">
+              {pendingWrites.map(({ msgIdx, write }) => (
+                <li key={`${msgIdx}-${write.path}`}>
+                  <button className="file-link" onClick={() => onOpenDiff?.(relativePath(write.path), write.prevContent ?? '', write.content)}>
+                    {relativePath(write.path)}
+                  </button>
+                  <button className="icon-btn" onClick={() => handleAccept(msgIdx, write.path)} aria-label={`Keep ${relativePath(write.path)}`} title="Keep"><Check size={13} /></button>
+                  <button className="icon-btn" onClick={() => handleRevert(msgIdx, write.path)} aria-label={`Undo ${relativePath(write.path)}`} title="Undo"><Undo2 size={13} /></button>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
-        {rootPath && (
-          <div className="chat-workspace-indicator">
-            <span className="chat-workspace-dot" />
-            <span className="chat-workspace-path" title={rootPath}>
-              {rootPath.split('/').pop()}
-            </span>
+
+        {consentFor && (
+          <div className="card card--padded" role="alertdialog" aria-label="Cloud consent">
+            <strong className="icon-label"><Cloud size={14} /> Send to a cloud model?</strong>
+            <span>A remote server will receive your messages, attached files and tool results from this project.</span>
+            <div className="row-gap">
+              <button className="btn btn--primary" onClick={allowCloud}>Allow for this project</button>
+              <button className="btn" onClick={stayLocal}>Stay local</button>
+            </div>
           </div>
         )}
-        {!rootPath && (
-          <div className="chat-workspace-indicator chat-workspace-indicator--none">
-            <span>⚠️ No project folder open — files will not be written</span>
+
+        {slashMatches.length > 0 && (
+          <div className="card menu-list" role="listbox" aria-label="Commands">
+            {slashMatches.map((c, i) => (
+              <button key={c.command} role="option" aria-selected={i === slashIndex} className="menu-item" onClick={() => runSlash(c.kind)}>
+                <span><strong>{c.command}</strong> · {c.label}</span>
+              </button>
+            ))}
           </div>
         )}
-        <div className="chat-input-wrapper">
+
+        {showAgentSettings && (
+          <div className="card card--padded">
+            <label className="setting">
+              Maximum agent iterations
+              <input
+                type="number" min={1} max={MAX_AGENT_ITERATIONS} value={maxAgentIterations}
+                onChange={event => {
+                  const value = Number(event.target.value)
+                  if (Number.isInteger(value) && value >= 1 && value <= MAX_AGENT_ITERATIONS) setMaxAgentIterations(value)
+                }}
+              />
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={requireMcpApproval} onChange={event => setRequireMcpApproval(event.target.checked)} />
+              Require approval before MCP tools run
+            </label>
+            <button className="btn" onClick={() => setShowAgentSettings(false)}>Done</button>
+          </div>
+        )}
+
+        <div className={`composer${location !== 'local' ? ' composer--cloud' : ''}`}>
+          {location !== 'local' && (
+            <strong className="icon-label"><Cloud size={13} /> {location === 'cloud' ? 'Cloud · data leaves this machine' : 'Auto · may use a cloud model'}</strong>
+          )}
+          <div className="composer-context">
+            <button className="btn" onClick={() => fileInputRef.current?.click()}><Paperclip size={12} /> Add context</button>
+            <input type="file" ref={fileInputRef} style={{ display: 'none' }} onChange={handleFileAttach} />
+            {openFile && <span className="chip" title={openFile}>{openFile.split(/[\\/]/).pop()}</span>}
+          </div>
           {attachments.length > 0 && (
             <div className="chat-attachments-preview">
               {attachments.map((att, idx) => (
                 <div key={idx} className="chat-attachment-card">
                   <img src={att.base64} alt={att.name} className="chat-attachment-thumbnail" />
                   <span className="chat-attachment-name" title={att.name}>{att.name}</span>
-                  <button className="chat-attachment-remove" onClick={() => removeAttachment(idx)}>
+                  <button className="chat-attachment-remove" onClick={() => removeAttachment(idx)} aria-label={`Remove ${att.name}`}>
                     <X size={10} strokeWidth={2.5} />
                   </button>
                 </div>
               ))}
-              {!isModelMultimodal(model) && (
-                <div className="chat-attachment-warning">
-                  <span>⚠️ Model {model} may not support images</span>
-                </div>
-              )}
+              {!isModelMultimodal(model) && <div className="chat-attachment-warning">Model {model} may not support images</div>}
             </div>
           )}
           <textarea
             ref={inputRef}
-            className="chat-input"
-            placeholder="Ask anything, @ to mention..."
+            className="composer-input"
+            aria-label="Message"
+            placeholder={pendingMcpBatch || pendingExecutes.length > 0 ? 'Waiting for your approval' : messages.length > 0 ? 'Add a follow-up, or type / for commands' : 'Describe a change, or type / for commands'}
             value={input}
-            onChange={e => setInput(e.target.value)}
+            onChange={e => { setInput(e.target.value); setSlashIndex(0) }}
             onKeyDown={handleKey}
             onPaste={handlePaste}
-            rows={Math.min(10, input.split('\n').length || 1)}
-            style={{ height: 'auto' }}
+            rows={Math.min(10, Math.max(2, input.split('\n').length))}
           />
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '8px' }}>
-            <button
-              className="chat-action-btn"
-              onClick={() => injectQuickPrompt(buildVisualPrompt('diagram'))}
-              data-tooltip="Generate Diagram: Create a flow or architecture diagram in Figma"
-              data-tooltip-position="top"
-              type="button"
-              style={{ width: 'auto', padding: '0 10px', gap: '6px' }}
-            >
-              <Layers size={13} strokeWidth={1.8} />
-              <span>Diagram</span>
-            </button>
-            <button
-              className="chat-action-btn"
-              onClick={() => injectQuickPrompt(buildVisualPrompt('screen'))}
-              data-tooltip="Create Screen: Generate a screen or component in Figma"
-              data-tooltip-position="top"
-              type="button"
-              style={{ width: 'auto', padding: '0 10px', gap: '6px' }}
-            >
-              <FilePlus size={13} strokeWidth={1.8} />
-              <span>Screen</span>
-            </button>
-            <button
-              className="chat-action-btn"
-              onClick={() => injectQuickPrompt(buildVisualPrompt('current-file'))}
-              data-tooltip="Send Current File: Use the open file as the source for a Figma visual"
-              data-tooltip-position="top"
-              type="button"
-              style={{ width: 'auto', padding: '0 10px', gap: '6px' }}
-            >
-              <FileDiff size={13} strokeWidth={1.8} />
-              <span>{openFile ? 'From Current File' : 'From Workspace'}</span>
-            </button>
-          </div>
-          {showAgentSettings && (
-            <div style={{ marginTop: '8px', padding: '10px 12px', background: '#252526', border: '1px solid #444', borderRadius: '6px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', fontSize: '11px', color: '#ccc' }}>
-                Maximum agent iterations
-                <input
-                  type="number"
-                  min={1}
-                  max={MAX_AGENT_ITERATIONS}
-                  value={maxAgentIterations}
-                  onChange={event => {
-                    const value = Number(event.target.value)
-                    if (Number.isInteger(value) && value >= 1 && value <= MAX_AGENT_ITERATIONS) setMaxAgentIterations(value)
-                  }}
-                  style={{ width: '62px', padding: '3px 5px', color: '#ddd', background: '#1e1e1e', border: '1px solid #555', borderRadius: '3px' }}
-                />
-              </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '11px', color: '#ccc' }}>
-                <input type="checkbox" checked={requireMcpApproval} onChange={event => setRequireMcpApproval(event.target.checked)} />
-                Require approval before MCP tools run
-              </label>
+          <div className="composer-controls">
+            <div className="menu-anchor">
+              <button className="btn" aria-expanded={menu === 'mode'} onClick={() => setMenu(menu === 'mode' ? null : 'mode')}>
+                <ModeIcon mode={activeSession.mode} /> <span className="capitalize">{activeSession.mode}</span> <ChevronDown size={11} />
+              </button>
+              {menu === 'mode' && (
+                <div className="popover">
+                  {AGENT_MODES.map(m => (
+                    <button key={m} className="menu-item" aria-pressed={m === activeSession.mode} onClick={() => setMode(m)}>
+                      <span className="icon-label"><ModeIcon mode={m} /> <span className="capitalize">{m}</span></span>
+                      {m === activeSession.mode && <Check size={13} />}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
-          )}
-          <div className="chat-input-footer">
-            <button className="chat-action-btn" onClick={() => fileInputRef.current?.click()} data-tooltip="Attach File: Select and upload a file or image" data-tooltip-position="top">
-              <Paperclip size={14} strokeWidth={1.8} />
-            </button>
-            <input type="file" ref={fileInputRef} style={{display:'none'}} onChange={handleFileAttach} />
-
-            <select 
-              className="chat-select chat-select--mode"
-              value={activeSession.mode}
-              onChange={(e) => setMode(e.target.value as any)}
-            >
-              {AGENT_MODES.map(m => (
-                <option key={m} value={m}>{m.toUpperCase()}</option>
-              ))}
-            </select>
-
-            <select 
-              className="chat-select chat-select--model"
-              value={model}
-              onChange={(e) => onModelChange(e.target.value)}
-            >
-              <option value="auto">Auto</option>
-              {models.map(m => <option key={m} value={m}>{m}</option>)}
-            </select>
-
-            <button 
-              className={`chat-action-btn ${autopilot ? 'active' : ''}`} 
-              onClick={() => { const next = !autopilot; setAutopilot(next); autopilotRef.current = next }}
-              data-tooltip={autopilot ? 'Disable Autopilot: Approve agent actions manually' : 'Enable Autopilot: Let the agent execute actions autonomously'}
-              data-tooltip-position="top"
-              data-tooltip-align="right"
-            >
-              <Zap size={14} strokeWidth={1.8} />
-            </button>
-
-            <button
-              className={`chat-action-btn ${showAgentSettings ? 'active' : ''}`}
-              onClick={() => setShowAgentSettings(value => !value)}
-              data-tooltip="Agent settings: Set the iteration limit and MCP tool approval"
-              data-tooltip-position="top"
-            >
-              <Settings2 size={14} strokeWidth={1.8} />
-            </button>
-
-            <button className="send-btn" onClick={() => send()} disabled={loading || !!pendingMcpBatch || !input.trim() || !model}>
-              <Send size={13} strokeWidth={2} />
-              Send
+            <div className="menu-anchor menu-anchor--shrink">
+              <button className="btn btn--model" aria-expanded={menu === 'model'} onClick={() => setMenu(menu === 'model' ? null : 'model')}>
+                {location !== 'local' && <Cloud size={12} />}
+                <span>{model === 'auto' ? 'Auto' : model || 'No model'}</span> <ChevronDown size={11} />
+              </button>
+              {menu === 'model' && (
+                <div className="popover popover--wide">
+                  <div className="menu-head">On this machine</div>
+                  {['auto', ...models.filter(m => !isCloudModel(m))].map(m => (
+                    <button key={m} className="menu-item" aria-pressed={m === model} onClick={() => chooseModel(m)}>
+                      <span>{m === 'auto' ? 'Auto' : m}</span>{m === model && <Check size={13} />}
+                    </button>
+                  ))}
+                  {models.some(isCloudModel) && (
+                    <>
+                      <div className="menu-head icon-label"><Cloud size={12} /> Cloud · sends data off this machine</div>
+                      {models.filter(isCloudModel).map(m => (
+                        <button key={m} className="menu-item" aria-pressed={m === model} onClick={() => chooseModel(m)}>
+                          <span>{m}</span>{m === model && <Check size={13} />}
+                        </button>
+                      ))}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+            <div className="menu-anchor">
+              <button className="btn" aria-expanded={menu === 'permission'} onClick={() => setMenu(menu === 'permission' ? null : 'permission')}>
+                {autopilot ? 'Autopilot' : 'Ask first'} <ChevronDown size={11} />
+              </button>
+              {menu === 'permission' && (
+                <div className="popover popover--wide popover--end">
+                  <button className="menu-item" aria-pressed={!autopilot} onClick={() => setPermission(false)}>
+                    <span>Ask first<small>File changes wait for Keep</small></span>{!autopilot && <Check size={13} />}
+                  </button>
+                  <button className="menu-item" aria-pressed={autopilot} onClick={() => setPermission(true)}>
+                    <span>Autopilot<small>File changes are written right away</small></span>{autopilot && <Check size={13} />}
+                  </button>
+                </div>
+              )}
+            </div>
+            <button className="btn btn--primary btn--send push-right" onClick={submit} disabled={loading || !!pendingMcpBatch || !input.trim() || !model} aria-label="Send">
+              <ArrowUp size={14} strokeWidth={2.4} />
             </button>
           </div>
         </div>
       </div>
+      {menu && <div className="menu-backdrop" onClick={() => setMenu(null)} />}
 
-      {showHistory && (
-        <div className="session-history-overlay" onClick={() => setShowHistory(false)}>
-          <div className="session-history" onClick={e => e.stopPropagation()}>
-            <div className="session-history-header">
-              <input 
-                autoFocus
-                placeholder="Search history..." 
-                value={historySearch} 
-                onChange={e => setHistorySearch(e.target.value)} 
-                className="history-search" 
-              />
-              <div className="history-header-actions">
-                <button className="history-action-link" onClick={openForensics}>
-                  Time Machine
-                </button>
-                <button className="history-action-link" onClick={() => setShowDeleted(!showDeleted)}>
-                  {showDeleted ? 'Hide Deleted' : 'Show Deleted'}
-                </button>
-                <button className="chat-action-btn" onClick={() => setShowHistory(false)}>×</button>
-              </div>
-            </div>
-            <div className="history-list">
-              {filteredHistory.map(s => (
-                <div key={s.id} className="history-item" onClick={() => { setActiveId(s.id); setShowHistory(false) }}>
-                  <div className="history-item-left">
-                    <span className="history-name">{s.name}</span>
-                    <span className="history-path">{new Date(s.lastActive).toLocaleString()}</span>
-                  </div>
-                  <span style={{ 
-                    fontSize: '10px', 
-                    color: '#888', 
-                    marginLeft: 'auto',
-                    marginRight: '8px',
-                    fontFamily: 'monospace',
-                    background: 'rgba(255, 255, 255, 0.03)',
-                    padding: '2px 6px',
-                    borderRadius: '4px',
-                    border: '1px solid rgba(255, 255, 255, 0.05)',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    maxWidth: '120px'
-                  }} title={s.workspace || 'No Project'}>
-                    {s.workspace ? s.workspace.split(/[\\/]/).pop() : 'No Project'}
-                  </span>
-                  {s.isDeleted && (
-                    <div className="history-item-status">
-                      <span className="history-tag">Deleted</span>
-                      <button 
-                        className="history-restore-btn"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSessions(prev => prev.map(sess => sess.id === s.id ? { ...sess, isDeleted: false } : sess));
-                          setActiveId(s.id);
-                          setShowHistory(false);
-                        }}
-                      >Restore</button>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+      {showHistory && !showForensics && (
+        <ChatHistory
+          sessions={sessions}
+          activeId={activeId}
+          project={rootPath}
+          onOpen={id => { setActiveId(id); setShowHistory(false) }}
+          onRename={(id, name) => setSessions(prev => prev.map(s => s.id === id ? { ...s, name } : s))}
+          onDelete={closeSession}
+          onRestore={id => { restoreSession(id); setShowHistory(false) }}
+          onTimeMachine={openForensics}
+          onClose={() => setShowHistory(false)}
+        />
       )}
 
       {showForensics && (
-        <div className="session-history-overlay" onClick={() => setShowForensics(false)}>
-          <div className="session-history" onClick={e => e.stopPropagation()}>
-            <div className="session-history-header" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span className="history-name" style={{fontWeight:700, fontSize:'13px'}}>Time Machine (Backups)</span>
-              <button 
-                className="history-action-link" 
-                onClick={() => setShowForensics(false)}
-                style={{ fontSize: '16px', padding: '0 6px', border: 'none' }}
-              >×</button>
-            </div>
-            <div style={{ padding: '10px 14px', fontSize: '11px', color: '#888', borderBottom: '1px solid #333', lineHeight: '1.4' }}>
-              Restore your entire workspace to a previous point in time.
-              <br />
-              <span style={{ color: '#d4d4d4' }}>Warning: Restoring a snapshot will completely overwrite your current active sessions.</span>
-            </div>
-            <div className="history-list">
-              {backups.map((b, index) => {
-                const isObj = b && typeof b === 'object';
-                const filename = isObj ? b.filename : b;
-                const workspaces = isObj ? b.workspaces : [];
-                const summary = isObj ? b.summary : 'Project snapshot';
-                
-                const cleanName = filename ? filename.replace('sessions.', '').replace('.json', '') : '';
-                const activeProject = rootPath ? rootPath.split(/[\\/]/).pop() : '';
-                const pathText = workspaces && workspaces.length > 0
-                  ? `${workspaces.join(', ')} • ${summary}`
-                  : (activeProject ? `${activeProject} • ${summary}` : summary);
-
-                return (
-                  <div key={filename} className="history-item" onClick={() => applyBackup(filename)}>
-                    <div className="history-item-left">
-                      <span className="history-name">{cleanName}</span>
-                      <span className="history-path" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '280px' }} title={pathText}>
-                        {pathText}
-                      </span>
-                    </div>
-                    {index === 0 && (
-                      <span className="history-tag" style={{ background: '#0e639c', color: '#fff', marginLeft: 'auto' }}>
-                        Latest
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-              {backups.length === 0 && <div style={{padding:20, textAlign:'center', color:'#666'}}>No backups found</div>}
-            </div>
+        <Modal label="Time Machine" title="Time Machine (backups)" width={440} onClose={() => { setShowForensics(false); setConfirmBackup(null) }}>
+          <div className="history-entries">
+            {backups.length === 0 && <div className="history-empty">No backups found</div>}
+            {backups.map((b, index) => {
+              const filename: string = typeof b === 'object' ? b.filename : b
+              const workspaces: string[] = typeof b === 'object' ? b.workspaces ?? [] : []
+              const summary: string = typeof b === 'object' ? b.summary : 'Project snapshot'
+              return (
+                <button key={filename} className={`history-entry history-open${confirmBackup === filename ? ' is-active' : ''}`} onClick={() => setConfirmBackup(filename)}>
+                  <span>{filename.replace('sessions.', '').replace('.json', '')}{index === 0 ? ' · Latest' : ''}</span>
+                  <span className="history-meta">{[workspaces.join(', '), summary].filter(Boolean).join(' · ')}</span>
+                </button>
+              )
+            })}
           </div>
-        </div>
+          {confirmBackup && (
+            <div className="card card--padded card--accent">
+              <strong>Restore this backup?</strong>
+              <span>This overwrites your current chats in every project.</span>
+              <div className="row-gap">
+                <button className="btn btn--primary" onClick={() => applyBackup(confirmBackup)}>Restore</button>
+                <button className="btn" onClick={() => setConfirmBackup(null)}>Cancel</button>
+              </div>
+            </div>
+          )}
+        </Modal>
       )}
     </div>
   )

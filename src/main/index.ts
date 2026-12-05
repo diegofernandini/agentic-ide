@@ -1,4 +1,5 @@
-import { app, BrowserWindow, ipcMain, dialog, Menu, MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, ipcMain, dialog, Menu, MenuItemConstructorOptions, nativeTheme } from 'electron'
+import { release } from 'os'
 import * as fs from 'fs'
 import * as path from 'path'
 import { join } from 'path'
@@ -22,11 +23,39 @@ async function logActivity(type: string, details: any) {
   try { await fs.promises.appendFile(forensicsLogPath, entry, 'utf-8') } catch {}
 }
 
+function titleBarOverlay(dark: boolean) {
+  return { color: '#00000000', symbolColor: dark ? '#f1f1f3' : '#151519', height: 35 }
+}
+
+ipcMain.handle('set-theme', (event, preference: 'system' | 'dark' | 'light', theme: 'dark' | 'light') => {
+  nativeTheme.themeSource = preference
+  if (process.platform === 'win32') {
+    BrowserWindow.fromWebContents(event.sender)?.setTitleBarOverlay(titleBarOverlay(theme === 'dark'))
+  }
+})
+
 function createWindow() {
+  const isMac = process.platform === 'darwin'
+  const isWindows = process.platform === 'win32'
+  // Acrylic needs Windows 11 22H2 (build 22621) or later
+  const hasAcrylic = isWindows && Number(release().split('.')[2]) >= 22621
+
   const win = new BrowserWindow({
     width: 1400,
     height: 900,
-    titleBarStyle: 'hiddenInset',
+    minWidth: 1000,
+    minHeight: 600,
+    ...(isMac ? {
+      titleBarStyle: 'hiddenInset' as const,
+      vibrancy: 'under-window' as const,
+      visualEffectState: 'followWindow' as const,
+      backgroundColor: '#00000000'
+    } : {}),
+    ...(isWindows ? {
+      titleBarStyle: 'hidden' as const,
+      titleBarOverlay: titleBarOverlay(nativeTheme.shouldUseDarkColors)
+    } : {}),
+    ...(hasAcrylic ? { backgroundMaterial: 'acrylic' as const, backgroundColor: '#00000000' } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -143,6 +172,8 @@ ipcMain.handle('write-file', async (_e, filePath: string, content: string) => {
   await logActivity('file-write', { path: filePath, length: content.length })
   return true
 })
+
+ipcMain.handle('file-exists', async (_e, p: string) => fs.existsSync(p))
 
 ipcMain.handle('delete-file', async (_e, p: string) => {
   try {
@@ -704,6 +735,7 @@ ipcMain.handle('terminal-create', (_e, id: string, cwd: string) => {
     env: process.env as Record<string, string>
   })
   terminals.set(id, term)
+  const shellName = path.basename(shell).replace(/\.exe$/i, '')
   term.onData(data => {
     BrowserWindow.getAllWindows()[0]?.webContents.send(`terminal-data-${id}`, data)
   })
@@ -711,7 +743,7 @@ ipcMain.handle('terminal-create', (_e, id: string, cwd: string) => {
     terminals.delete(id)
     BrowserWindow.getAllWindows()[0]?.webContents.send(`terminal-exit-${id}`)
   })
-  return id
+  return shellName
 })
 
 ipcMain.handle('terminal-write', (_e, id: string, data: string) => {

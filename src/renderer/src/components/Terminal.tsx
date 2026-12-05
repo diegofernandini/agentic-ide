@@ -2,29 +2,31 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Terminal as XTerm } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
+import { Plus, SquareTerminal, Trash2 } from 'lucide-react'
+import { currentTheme, terminalTheme, useTheme } from '../theme'
 import '@xterm/xterm/css/xterm.css'
 
-interface TermTab {
+interface TermSession {
   id: string
   name: string
 }
 
 interface Props {
   cwd: string | null
+  height?: number
+  hidden?: boolean
 }
 
-let tabCounter = 1
-
-export default function TerminalPanel({ cwd }: Props) {
-  const [tabs, setTabs] = useState<TermTab[]>([])
+export default function TerminalPanel({ cwd, height, hidden }: Props) {
+  const [sessions, setSessions] = useState<TermSession[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
-  const instances = useRef<Map<string, { xterm: XTerm; fit: FitAddon }>>(new Map())
+  const instances = useRef<Map<string, { xterm: XTerm; fit: FitAddon; observer: ResizeObserver }>>(new Map())
+  const theme = useTheme()
 
-  function createTab() {
+  function createSession() {
     const id = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2, 15)
-    const name = `bash ${tabCounter++}`
-    setTabs(prev => [...prev, { id, name }])
+    setSessions(prev => [...prev, { id, name: 'shell' }])
     setActiveId(id)
     // Spawn after render
     setTimeout(() => spawnTerminal(id), 50)
@@ -35,22 +37,9 @@ export default function TerminalPanel({ cwd }: Props) {
     if (!el) return
 
     const xterm = new XTerm({
-      theme: {
-        background: '#1e1e1e',
-        foreground: '#d4d4d4',
-        cursor: '#d4d4d4',
-        selectionBackground: '#264f78',
-        black: '#1e1e1e', brightBlack: '#555',
-        red: '#f44747', brightRed: '#f44747',
-        green: '#4ec9b0', brightGreen: '#4ec9b0',
-        yellow: '#dcdcaa', brightYellow: '#dcdcaa',
-        blue: '#569cd6', brightBlue: '#569cd6',
-        magenta: '#c586c0', brightMagenta: '#c586c0',
-        cyan: '#9cdcfe', brightCyan: '#9cdcfe',
-        white: '#d4d4d4', brightWhite: '#ffffff',
-      },
-      fontFamily: 'Menlo, Monaco, "Courier New", monospace',
-      fontSize: 13,
+      theme: terminalTheme(currentTheme()),
+      fontFamily: '"JetBrains Mono", Menlo, Consolas, "Courier New", monospace',
+      fontSize: 12.5,
       lineHeight: 1.4,
       cursorBlink: true,
       scrollback: 5000,
@@ -62,9 +51,19 @@ export default function TerminalPanel({ cwd }: Props) {
     xterm.open(el)
     fit.fit()
 
-    instances.current.set(id, { xterm, fit })
+    // Resize observer (skipped while the panel is hidden)
+    const observer = new ResizeObserver(() => {
+      if (!el.offsetHeight) return
+      fit.fit()
+      const { cols, rows } = xterm
+      window.api.terminalResize(id, cols, rows)
+    })
+    instances.current.set(id, { xterm, fit, observer })
 
-    await window.api.terminalCreate(id, cwd || '')
+    const shell = await window.api.terminalCreate(id, cwd || '')
+    if (typeof shell === 'string' && shell && shell !== id) {
+      setSessions(prev => prev.map(s => s.id === id ? { ...s, name: shell } : s))
+    }
 
     window.api.onTerminalData(id, data => xterm.write(data))
     window.api.onTerminalExit(id, () => {
@@ -72,96 +71,78 @@ export default function TerminalPanel({ cwd }: Props) {
     })
 
     xterm.onData(data => window.api.terminalWrite(id, data))
-
-    // Resize observer
-    const ro = new ResizeObserver(() => {
-      fit.fit()
-      const { cols, rows } = xterm
-      window.api.terminalResize(id, cols, rows)
-    })
-    ro.observe(el)
+    observer.observe(el)
   }
 
-  function closeTab(id: string) {
+  function disposeSession(id: string) {
     window.api.terminalKill(id)
     window.api.offTerminalData(id)
-    instances.current.get(id)?.xterm.dispose()
+    const instance = instances.current.get(id)
+    instance?.observer.disconnect()
+    instance?.xterm.dispose()
     instances.current.delete(id)
-    setTabs(prev => {
-      const next = prev.filter(t => t.id !== id)
+  }
+
+  function killSession(id: string) {
+    disposeSession(id)
+    setSessions(prev => {
+      const next = prev.filter(s => s.id !== id)
       if (id === activeId) setActiveId(next.length > 0 ? next[next.length - 1].id : null)
       return next
     })
   }
 
-  // Show/hide xterm divs based on active tab
   useEffect(() => {
-    tabs.forEach(t => {
-      const el = document.getElementById(`xterm-${t.id}`)
-      if (el) el.style.display = t.id === activeId ? 'block' : 'none'
-    })
-    // Refit active
-    if (activeId) {
+    instances.current.forEach(({ xterm }) => { xterm.options.theme = terminalTheme(theme) })
+  }, [theme])
+
+  // Refit the visible session
+  useEffect(() => {
+    if (activeId && !hidden) {
       setTimeout(() => instances.current.get(activeId)?.fit.fit(), 30)
     }
-  }, [activeId, tabs])
+  }, [activeId, sessions.length, hidden])
 
-  // Create first tab on mount and cleanup on unmount
+  // Create first session on mount and cleanup on unmount
   useEffect(() => {
-    tabCounter = 1
-    createTab()
+    createSession()
     return () => {
-      instances.current.forEach((value, id) => {
-        window.api.terminalKill(id)
-        window.api.offTerminalData(id)
-        value.xterm.dispose()
-      })
-      instances.current.clear()
+      Array.from(instances.current.keys()).forEach(disposeSession)
     }
   }, [])
 
   return (
-    <div className="terminal-panel">
-      <div className="terminal-tabbar">
-        <div className="terminal-tabs">
-          {tabs.map(t => (
+    <div className="terminal-panel" style={{ height, display: hidden ? 'none' : 'flex' }}>
+      <div className="panel-bar terminal-header">
+        <strong>Terminal</strong>
+        <button className="icon-btn push-right" onClick={createSession} aria-label="New terminal" title="New terminal">
+          <Plus size={14} strokeWidth={1.8} />
+        </button>
+      </div>
+      <div className="terminal-main">
+        <div className="terminal-body" ref={containerRef}>
+          {sessions.map(s => (
             <div
-              key={t.id}
-              className={`terminal-tab ${t.id === activeId ? 'terminal-tab--active' : ''}`}
-              onClick={() => setActiveId(t.id)}
-            >
-              <span>{t.name}</span>
-              <button
-                className="terminal-tab-close"
-                onClick={e => { e.stopPropagation(); closeTab(t.id) }}
-              >×</button>
-            </div>
+              key={s.id}
+              id={`xterm-${s.id}`}
+              className="terminal-xterm"
+              style={{ display: s.id === activeId ? 'block' : 'none' }}
+            />
           ))}
         </div>
-        <div className="terminal-tabbar-actions">
-          <button className="terminal-action-btn" onClick={createTab} title="New Terminal">
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-              <path d="M8 2a.75.75 0 0 1 .75.75v4.5h4.5a.75.75 0 0 1 0 1.5h-4.5v4.5a.75.75 0 0 1-1.5 0v-4.5h-4.5a.75.75 0 0 1 0-1.5h4.5v-4.5A.75.75 0 0 1 8 2z"/>
-            </svg>
-          </button>
-          {activeId && (
-            <button className="terminal-action-btn" onClick={() => closeTab(activeId)} title="Kill Terminal">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-                <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>
-              </svg>
-            </button>
-          )}
-        </div>
-      </div>
-      <div className="terminal-body" ref={containerRef}>
-        {tabs.map(t => (
-          <div
-            key={t.id}
-            id={`xterm-${t.id}`}
-            className="terminal-xterm"
-            style={{ display: t.id === activeId ? 'block' : 'none' }}
-          />
-        ))}
+        <ul className="terminal-sessions" aria-label="Terminal sessions">
+          {sessions.map(s => (
+            <li key={s.id} className={s.id === activeId ? 'is-active' : ''}>
+              <button className="terminal-session" aria-pressed={s.id === activeId} onClick={() => setActiveId(s.id)}>
+                <SquareTerminal size={14} strokeWidth={1.6} />
+                <span>{s.name}</span>
+              </button>
+              <button className="icon-btn terminal-kill" onClick={() => killSession(s.id)} aria-label={`Kill ${s.name}`} title="Kill session">
+                <Trash2 size={12} strokeWidth={1.8} />
+              </button>
+            </li>
+          ))}
+        </ul>
       </div>
     </div>
   )

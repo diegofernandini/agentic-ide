@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react'
 import MonacoEditor, { type Monaco } from '@monaco-editor/react'
 import type { editor } from 'monaco-editor'
+import { defineMonacoThemes, useTheme } from '../theme'
 import { Search, Replace, Braces, WrapText, Save } from 'lucide-react'
 
 interface Props {
@@ -35,6 +36,8 @@ function getBreadcrumbs(path: string | null): string[] {
 export default function Editor({ path, content, onChange, onSave, onSaveAs, sessions, onRestoreSession, onOpenFolder }: Props) {
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null)
   const [wordWrap, setWordWrap] = useState<'on' | 'off'>('on')
+
+  const theme = useTheme()
 
   function handleMount(ed: editor.IStandaloneCodeEditor, monaco: Monaco) {
     editorRef.current = ed
@@ -116,11 +119,13 @@ export default function Editor({ path, content, onChange, onSave, onSaveAs, sess
             </div>
           </div>
 
+          <div className="editor-monaco">
           <MonacoEditor
-            height="calc(100vh - 36px)"
+            height="100%"
             language={getLanguage(path)}
             value={content}
-            theme="vs-dark"
+            theme={theme === 'light' ? 'glass-light' : 'glass-dark'}
+            beforeMount={defineMonacoThemes}
             onChange={v => onChange(v || '')}
             onMount={handleMount}
             options={{
@@ -134,6 +139,7 @@ export default function Editor({ path, content, onChange, onSave, onSaveAs, sess
               }
             }}
           />
+          </div>
         </>
       ) : (() => {
         const recentSessions = (sessions || [])
@@ -150,16 +156,16 @@ export default function Editor({ path, content, onChange, onSave, onSaveAs, sess
             height: '100%',
             width: '100%',
             padding: '40px',
-            color: '#d4d4d4',
+            color: 'var(--fg)',
             fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
-            background: 'linear-gradient(135deg, #1e1e1e 0%, #121212 100%)',
+            background: 'linear-gradient(135deg, var(--solid) 0%, var(--solid) 100%)',
             overflowY: 'auto'
           }}>
             {/* Logo or Icon */}
             <div style={{
               fontSize: '40px',
               marginBottom: '16px',
-              background: 'linear-gradient(45deg, #0e639c, #007acc)',
+              background: 'linear-gradient(45deg, var(--accent), var(--accent))',
               WebkitBackgroundClip: 'text',
               WebkitTextFillColor: 'transparent',
               fontWeight: 800,
@@ -170,7 +176,7 @@ export default function Editor({ path, content, onChange, onSave, onSaveAs, sess
 
             <div style={{
               fontSize: '13px',
-              color: '#888',
+              color: 'var(--muted)',
               marginBottom: '32px',
               textAlign: 'center',
               maxWidth: '420px',
@@ -186,8 +192,8 @@ export default function Editor({ path, content, onChange, onSave, onSaveAs, sess
                 padding: '10px 24px',
                 fontSize: '13px',
                 fontWeight: 600,
-                color: '#fff',
-                background: '#0e639c',
+                color: 'var(--fg)',
+                background: 'var(--accent)',
                 border: 'none',
                 borderRadius: '6px',
                 cursor: 'pointer',
@@ -195,8 +201,8 @@ export default function Editor({ path, content, onChange, onSave, onSaveAs, sess
                 boxShadow: '0 4px 12px rgba(14, 99, 156, 0.3)',
                 marginBottom: '48px'
               }}
-              onMouseOver={(e) => e.currentTarget.style.background = '#1177bb'}
-              onMouseOut={(e) => e.currentTarget.style.background = '#0e639c'}
+              onMouseOver={(e) => e.currentTarget.style.background = 'var(--accent-hover)'}
+              onMouseOut={(e) => e.currentTarget.style.background = 'var(--accent)'}
             >
               Abrir carpeta de proyecto
             </button>
@@ -209,9 +215,9 @@ export default function Editor({ path, content, onChange, onSave, onSaveAs, sess
                   fontWeight: 600,
                   textTransform: 'uppercase',
                   letterSpacing: '1.2px',
-                  color: '#666',
+                  color: 'var(--muted)',
                   marginBottom: '16px',
-                  borderBottom: '1px solid #2d2d2d',
+                  borderBottom: '1px solid var(--line)',
                   paddingBottom: '8px'
                 }}>
                   Restaurar sesión reciente
@@ -233,8 +239,8 @@ export default function Editor({ path, content, onChange, onSave, onSaveAs, sess
                         onClick={() => onRestoreSession && onRestoreSession(s.id)}
                         style={{
                           padding: '16px',
-                          background: '#1a1a1a',
-                          border: '1px solid #2d2d2d',
+                          background: 'var(--solid)',
+                          border: '1px solid var(--line)',
                           borderRadius: '8px',
                           cursor: 'pointer',
                           display: 'flex',
@@ -244,25 +250,25 @@ export default function Editor({ path, content, onChange, onSave, onSaveAs, sess
                           textAlign: 'left'
                         }}
                         onMouseOver={(e) => {
-                          e.currentTarget.style.borderColor = '#0e639c';
-                          e.currentTarget.style.background = '#222222';
+                          e.currentTarget.style.borderColor = 'var(--accent)';
+                          e.currentTarget.style.background = 'var(--surface)';
                           e.currentTarget.style.transform = 'translateY(-2px)';
                         }}
                         onMouseOut={(e) => {
-                          e.currentTarget.style.borderColor = '#2d2d2d';
-                          e.currentTarget.style.background = '#1a1a1a';
+                          e.currentTarget.style.borderColor = 'var(--line)';
+                          e.currentTarget.style.background = 'var(--solid)';
                           e.currentTarget.style.transform = 'translateY(0)';
                         }}
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <span style={{ fontSize: '14px', fontWeight: 600, color: '#fff' }}>{s.name}</span>
+                          <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--fg)' }}>{s.name}</span>
                           {s.mode && (
                             <span style={{
                               fontSize: '9px',
                               fontWeight: 700,
                               textTransform: 'uppercase',
-                              background: s.mode === 'plan' ? '#c2780e' : s.mode === 'ask' ? '#1f8244' : '#0e639c',
-                              color: '#fff',
+                              background: s.mode === 'plan' ? '#c2780e' : s.mode === 'ask' ? '#1f8244' : 'var(--accent)',
+                              color: 'var(--fg)',
                               padding: '2px 6px',
                               borderRadius: '4px',
                               letterSpacing: '0.5px'
@@ -272,15 +278,15 @@ export default function Editor({ path, content, onChange, onSave, onSaveAs, sess
                           )}
                         </div>
 
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '11px', color: '#888' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '11px', color: 'var(--muted)' }}>
                           <div>
-                            <strong style={{ color: '#aaa' }}>Proyecto:</strong> {projectName}
+                            <strong style={{ color: 'var(--muted)' }}>Proyecto:</strong> {projectName}
                           </div>
                           <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            <strong style={{ color: '#aaa' }}>Archivos abiertos:</strong> {openFilesText}
+                            <strong style={{ color: 'var(--muted)' }}>Archivos abiertos:</strong> {openFilesText}
                           </div>
                           <div>
-                            <strong style={{ color: '#aaa' }}>Modelo:</strong> {activeModel}
+                            <strong style={{ color: 'var(--muted)' }}>Modelo:</strong> {activeModel}
                           </div>
                         </div>
                       </div>
