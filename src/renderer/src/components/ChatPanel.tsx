@@ -761,7 +761,11 @@ export default function ChatPanel({
     }))
   }, [activeId])
 
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages])
+  // Scrolls the message list only: scrollIntoView would also move every ancestor, including the window
+  useEffect(() => {
+    const list = bottomRef.current?.parentElement
+    list?.scrollTo?.({ top: list.scrollHeight, behavior: 'smooth' })
+  }, [messages])
 
   function setMessages(updater: (prev: Message[]) => Message[]) {
     setSessions(prev => prev.map(s => {

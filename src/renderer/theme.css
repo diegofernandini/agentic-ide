@@ -340,3 +340,8 @@ html.has-material.backdrop-app {
 .terminal-sessions li.is-split { padding-left: 12px; }
 .terminal-more { width: 18px; }
 .terminal-menu { position: fixed; top: auto; left: auto; overflow: auto; }
+
+/* The window itself never scrolls; only panels do */
+html, body, #root, .app { overflow: clip; }
+/* Keeps hidden labels inside the list instead of stretching the page */
+.chat-messages { position: relative; }
