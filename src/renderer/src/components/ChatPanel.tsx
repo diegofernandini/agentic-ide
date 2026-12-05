@@ -545,8 +545,8 @@ export default function ChatPanel({
   const [loading, setLoading] = useState(false)
   const [statusText, setStatusText] = useState('Generando ideas...')
   const [showHistory, setShowHistory] = useState(false)
-  const [autopilot, setAutopilot] = useState(true)
-  const autopilotRef = useRef(true)
+  const [autopilot, setAutopilot] = useState(false)
+  const autopilotRef = useRef(false)
   const bottomRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -778,6 +778,7 @@ export default function ChatPanel({
 
   function addSession() {
     const nextNum = sessions.length + 1
+    setPermission(false)
     const s = newSession(nextNum, 'agent', rootPath); 
     setSessions(prev => [...prev, s]); 
     setActiveId(s.id); 
@@ -811,6 +812,7 @@ export default function ChatPanel({
       const next = prev.map(s => s.id === id ? { ...s, isDeleted: true } : s)
       const visible = next.filter(s => !s.isDeleted)
       if (visible.length === 0) { 
+        setPermission(false)
         const s = newSession(prev.length + 1)
         setActiveId(s.id)
         return [...next, s] 
@@ -1300,6 +1302,7 @@ Rules:
           const abs = filePath.startsWith(rootPath) ? filePath : joinPath(rootPath, filePath.replace(/^\//, ''))
           let prevContent: string | undefined
           try { prevContent = await window.api.readFile(abs) } catch {}
+          const isNew = (await window.api.fileExists?.(abs)) === false
 
           let finalContent = blockContent
           if (type === 'replace' && prevContent) {
@@ -1318,13 +1321,14 @@ Rules:
             }
           }
 
-          if (autopilotRef.current) {
+          const applied = autopilotRef.current
+          if (applied) {
             await window.api.writeFile(abs, finalContent)
             if (openFile && abs === openFile) onWriteFile(finalContent)
             onRefreshTree()
             if (isPlanMode && isPlanFile && onOpenFile) onOpenFile(abs)
           }
-          streamWrites.push({ path: abs, content: finalContent, accepted: autopilotRef.current ? null : null, prevContent })
+          streamWrites.push({ path: abs, content: finalContent, accepted: null, prevContent, applied, isNew })
         }
       }
 
