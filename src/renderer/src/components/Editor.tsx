@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import MonacoEditor, { type Monaco } from '@monaco-editor/react'
 import type { editor } from 'monaco-editor'
 import { Search, Replace, Braces, WrapText, Save } from 'lucide-react'
@@ -35,6 +35,21 @@ function getBreadcrumbs(path: string | null): string[] {
 export default function Editor({ path, content, onChange, onSave, onSaveAs, sessions, onRestoreSession, onOpenFolder }: Props) {
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null)
   const [wordWrap, setWordWrap] = useState<'on' | 'off'>('on')
+  const [editorTheme, setEditorTheme] = useState(() =>
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-color-scheme: light)').matches
+      ? 'vs'
+      : 'vs-dark'
+  )
+
+  useEffect(() => {
+    const colorScheme = window.matchMedia?.('(prefers-color-scheme: light)')
+    if (!colorScheme) return
+
+    const updateTheme = () => setEditorTheme(colorScheme.matches ? 'vs' : 'vs-dark')
+    colorScheme.addEventListener('change', updateTheme)
+    return () => colorScheme.removeEventListener('change', updateTheme)
+  }, [])
 
   function handleMount(ed: editor.IStandaloneCodeEditor, monaco: Monaco) {
     editorRef.current = ed
@@ -120,7 +135,7 @@ export default function Editor({ path, content, onChange, onSave, onSaveAs, sess
             height="calc(100vh - 36px)"
             language={getLanguage(path)}
             value={content}
-            theme="vs-dark"
+            theme={editorTheme}
             onChange={v => onChange(v || '')}
             onMount={handleMount}
             options={{

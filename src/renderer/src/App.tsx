@@ -636,7 +636,9 @@ export default function App() {
       <div 
         className="main-layout" 
         style={{ 
-          gridTemplateColumns: (sidebarOpen && activeSidebar !== 'dashboard') ? '48px 220px 1fr 400px' : '48px 1fr 400px' 
+          gridTemplateColumns: (sidebarOpen && activeSidebar !== 'dashboard')
+            ? '48px 220px minmax(0, 1fr) 380px'
+            : '48px minmax(0, 1fr) 380px'
         } as React.CSSProperties}
       >
         <div className="activity-bar">

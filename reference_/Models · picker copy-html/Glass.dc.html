@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Glass workspace</title>
+<script src="./vendor/react.js"></script>
+<script src="./vendor/react-dom.js"></script>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+.stage{position:relative;height:900px;box-sizing:border-box;padding:28px;overflow:auto;font:12px/18px 'Inter',sans-serif;color:var(--fg)}
+.back{position:absolute;inset:0;overflow:hidden;background:var(--sky)}
+.back img.land{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.field{display:none;position:absolute;inset:0}
+.particles .land{display:none}
+.particles .field{display:block}
+.particles .back{background:var(--void)}
+.field i{position:absolute;display:block;background-image:radial-gradient(var(--dotc) 1.3px,transparent 1.8px);-webkit-mask-image:radial-gradient(closest-side,#000 20%,transparent);mask-image:radial-gradient(closest-side,#000 20%,transparent)}
+.win{position:relative;height:100%;min-width:1000px;display:flex;flex-direction:column;border-radius:12px;overflow:hidden;border:1px solid var(--edge);box-shadow:0 24px 64px rgba(0,0,0,.4)}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(var(--blur)) saturate(150%);backdrop-filter:blur(var(--blur)) saturate(150%)}
+.solid{background:var(--solid)}
+.stage{--blur:40px}
+.stage.particles{--blur:5px}
+.edges .chat{background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none}
+.stage a{color:var(--fg)}.stage a:hover{color:var(--accent)}
+.stage button{font:inherit;color:var(--fg);background:var(--chip);border:1px solid var(--edge);border-radius:6px;height:26px;padding:0 8px;white-space:nowrap;display:inline-flex;align-items:center;cursor:pointer}
+.stage button.go{background:var(--accent);border-color:var(--accent);color:var(--onaccent);font-weight:600}
+.stage button.ico{width:28px;height:28px;padding:0;justify-content:center;border-color:transparent;background:transparent;color:var(--muted)}
+.stage button.on{background:var(--sel);color:var(--fg)}
+.stage svg.i{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5}
+.bar{height:36px;flex-shrink:0;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 8px 0 12px;border-bottom:1px solid var(--line)}
+.row{display:block;padding:2px 8px;border-radius:6px}
+.sel{background:var(--sel)}
+.muted{color:var(--muted)}
+.mono{font-family:'JetBrains Mono',monospace}
+.n{display:inline-block;width:32px;color:var(--muted)}.k{color:var(--kw)}.s{color:var(--str)}.f{color:var(--fn)}
+.dots{background-image:radial-gradient(var(--muted) 1px,transparent 1.4px);background-size:5px 5px;-webkit-mask-image:linear-gradient(to bottom,transparent,#000);mask-image:linear-gradient(to bottom,transparent,#000)}
+.pulse{width:48px;height:8px;flex-shrink:0;background:radial-gradient(var(--accent) 1.4px,transparent 1.8px) 0 0/4px 4px}
+.dark{--sky:linear-gradient(#2b5b7e,#7fa6bd 45%,#c9b795 60%,#241b14);--void:#08080a;--dotc:#c9ccd6;--glass:rgba(22,22,25,var(--a));--surface:#161618;--solid:#1b1b1e;--edge:rgba(255,255,255,.14);--line:rgba(255,255,255,.09);--chip:rgba(255,255,255,.06);--sel:rgba(255,255,255,.12);--fg:#f1f1f3;--muted:#c0c0c8;--accent:#ff6b4a;--onaccent:#160a06;--kw:#c6a7ff;--str:#9fd6a8;--fn:#8cc4ff;--thumb:rgba(255,255,255,.22);--thumbh:rgba(255,255,255,.4);--float:rgba(34,34,39,.9)}
+.light{--sky:linear-gradient(#8fb8d6,#d8e6ec 45%,#e8d6b4 60%,#8c765c);--void:#dcdde1;--dotc:#2c2e36;--glass:rgba(248,248,250,var(--a));--surface:#f4f4f6;--solid:#ffffff;--edge:rgba(0,0,0,.14);--line:rgba(0,0,0,.09);--chip:rgba(255,255,255,.55);--sel:rgba(0,0,0,.08);--fg:#151519;--muted:#3f3f47;--accent:#a8321a;--onaccent:#ffffff;--kw:#6b34c9;--str:#1e6b37;--fn:#14599c;--thumb:rgba(0,0,0,.22);--thumbh:rgba(0,0,0,.4);--float:rgba(255,255,255,.9)}
+.stage ::-webkit-scrollbar,.stage::-webkit-scrollbar{width:10px;height:10px}
+.stage ::-webkit-scrollbar-track,.stage::-webkit-scrollbar-track,.stage ::-webkit-scrollbar-corner,.stage::-webkit-scrollbar-corner{background:transparent}
+.stage ::-webkit-scrollbar-thumb,.stage::-webkit-scrollbar-thumb{background:var(--thumb);border:3px solid transparent;background-clip:padding-box;border-radius:999px}
+.stage ::-webkit-scrollbar-thumb:hover,.stage::-webkit-scrollbar-thumb:hover{background:var(--thumbh);background-clip:padding-box}
+@supports not selector(::-webkit-scrollbar){.stage,.stage *{scrollbar-width:thin;scrollbar-color:var(--thumb) transparent}}
+.chat{position:relative;isolation:isolate}
+.chat>*:not(.dots){position:relative;z-index:1}
+.chat>.dots{position:absolute;left:0;right:0;bottom:0;height:340px;z-index:0;pointer-events:none;opacity:.35}
+.light .chat>.dots{opacity:.25}
+.float{background:var(--float);border:1px solid var(--edge);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 10px 28px rgba(0,0,0,.28)}
+.pop{background:var(--pop);border:1px solid var(--edge);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);box-shadow:0 18px 48px rgba(0,0,0,.4);border-radius:12px}
+.dark{--pop:rgba(32,32,37,.96)}
+.light{--pop:rgba(252,252,253,.96)}
+.item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 8px;border-radius:6px}
+.head{padding:6px 8px 2px;color:var(--muted)}
+.stage .i{vertical-align:-2px}
+.stage .cl{gap:6px;align-items:center}.stage span.cl,.stage strong.cl{display:inline-flex}.stage div.cl{display:flex}
+.stage .composer.cloud{border:1px dashed var(--accent)}
+.stage .bar.cloudbar{background:var(--accent);color:var(--onaccent);font-weight:600}
+.scrim{position:absolute;inset:0;z-index:5;display:flex;align-items:flex-start;justify-content:center;padding-top:96px;background:rgba(0,0,0,.45)}
+.stage input[type=text]{font:inherit;color:var(--fg);background:var(--chip);border:1px solid var(--edge);border-radius:6px;height:28px;padding:0 8px}
+.stage input::placeholder{color:var(--muted)}
+.sessions{width:140px;flex-shrink:0;margin:0;padding:4px;list-style:none;overflow:auto;border-left:1px solid var(--line);box-sizing:border-box}
+.sessions li{display:flex;align-items:center;border-radius:6px}
+.stage .sessions button.sess{flex:1;min-width:0;justify-content:flex-start;gap:6px;border-color:transparent;background:transparent}
+.sess span{overflow:hidden;text-overflow:ellipsis}
+.stage .sessions button.kill{width:24px;height:24px;flex-shrink:0}
+.stage .bar.win-os{padding-right:0}
+.stage button.winbtn{width:44px;height:100%;justify-content:center;padding:0;border:0;border-radius:0;background:transparent}
+.stage button.winbtn:hover{background:var(--sel)}
+.stage button.winbtn.close:hover{background:#c42b1c;color:#fff}
+@media (prefers-reduced-transparency: reduce){.stage .glass{background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none}}
+</style>
+</helmet>
+<div class="stage {{look}} {{mode}}" style="--a: {{alpha}}">
+  <div class="back" aria-hidden="true">
+    <img class="land" src="./assets/98100ea8d7cb624de29e57d6f2f61a2a.jpg" alt="">
+    <div class="field">
+      <i style="left: -8%; top: 35%; width: 55%; height: 80%; background-size: 7px 7px"></i>
+      <i style="left: 55%; top: -15%; width: 55%; height: 75%; background-size: 9px 9px"></i>
+      <i style="left: 25%; top: 55%; width: 60%; height: 65%; background-size: 5px 5px"></i>
+      <i style="left: 70%; top: 45%; width: 40%; height: 70%; background-size: 6px 6px"></i>
+    </div>
+  </div>
+  <div class="win">
+    <header class="bar glass {{ osClass }}">
+      <sc-if value="{{ isMac }}"><span aria-hidden="true" style="display: flex; gap: 6px; margin-right: 8px"><span style="width: 11px; height: 11px; border-radius: 50%; background: #ff5f57"></span><span style="width: 11px; height: 11px; border-radius: 50%; background: #febc2e"></span><span style="width: 11px; height: 11px; border-radius: 50%; background: #28c840"></span></span></sc-if>
+      <span>agentic-ide</span>
+      <button style="width: 360px; max-width: 40%; margin: 0 auto; color: var(--muted)">Search files and commands  {{ searchKey }}</button>
+      <button class="ico" aria-label="Toggle explorer"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v10H2zM6 3v10"></path></svg></button>
+      <button class="ico" aria-label="Toggle terminal"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v10H2zM2 10h12"></path></svg></button>
+      <button class="ico" aria-label="Toggle chat"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v10H2zM10 3v10"></path></svg></button>
+      <sc-if value="{{ isWin }}"><span style="display: flex; align-self: stretch; margin-left: 4px"><button class="winbtn " aria-label="Minimize"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"></path></svg></button><button class="winbtn " aria-label="Maximize"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5h9v9h-9z"></path></svg></button><button class="winbtn close" aria-label="Close"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"></path></svg></button></span></sc-if>
+    </header>
+    <div style="flex: 1; min-height: 0; display: flex">
+      <nav class="glass" aria-label="Activity bar" style="width: 44px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; border-right: 1px solid var(--line)">
+        <button class="ico on" aria-label="Explorer"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2h5l3 3v7H5zM3 5v9h7"></path></svg></button>
+        <button class="ico" aria-label="Source control"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 5v6M11 6c0 3-6 2-6 5"></path><circle cx="5" cy="3.5" r="1.5"></circle><circle cx="5" cy="12.5" r="1.5"></circle><circle cx="11" cy="4.5" r="1.5"></circle></svg></button>
+        <button class="ico" aria-label="Search"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4"></circle><path d="M10 10l4 4"></path></svg></button>
+        <button class="ico" aria-label="Settings" style="margin-top: auto"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h12M2 11h12"></path><circle cx="6" cy="5" r="1.8"></circle><circle cx="10" cy="11" r="1.8"></circle></svg></button>
+      </nav>
+      <aside class="glass" style="width: 220px; flex-shrink: 0; border-right: 1px solid var(--line)">
+        <div class="bar"><strong>Explorer</strong></div>
+        <div style="padding: 8px 6px; line-height: 22px">
+          <span class="row">▾ src</span>
+          <span class="row" style="padding-left: 22px">▾ components</span>
+          <span class="row muted" style="padding-left: 36px">ChatPanel.tsx</span>
+          <span class="row muted" style="padding-left: 36px">Editor.tsx</span>
+          <span class="row sel" style="padding-left: 22px">App.tsx · M</span>
+          <span class="row" style="padding-left: 22px">theme.ts · A</span>
+          <span class="row muted">package.json</span>
+          <span class="row muted">README.md</span>
+        </div>
+      </aside>
+      <main class="solid" style="flex: 1; min-width: 340px; display: flex; flex-direction: column">
+        <div class="bar" style="padding-left: 6px"><span class="row sel">App.tsx ×</span><span class="row muted">theme.ts</span></div>
+        <div class="mono" aria-label="Editor" style="flex: 1; padding: 12px 8px; line-height: 20px; white-space: pre; overflow: auto"><span class="n">1</span><span class="k">import</span> { useState } <span class="k">from</span> <span class="s">'react'</span>
+<span class="n">2</span><span class="k">import</span> { themes } <span class="k">from</span> <span class="s">'./theme'</span>
+<span class="n">3</span>
+<span class="n">4</span><span class="k">export default function</span> <span class="f">App</span>() {
+<span class="n">5</span>  <span class="k">const</span> [mode, setMode] = <span class="f">useState</span>(<span class="s">'dark'</span>)
+<span class="n">6</span>  <span class="k">return</span> (
+<span class="n">7</span>    &lt;<span class="f">main</span> style={themes[mode]}&gt;
+<span class="n">8</span>      Hello
+<span class="n">9</span>    &lt;/<span class="f">main</span>&gt;
+<span class="n">10</span>  )
+<span class="n">11</span>}
+<span class="n">12</span>
+<span class="n">13</span><span class="k">export function</span> <span class="f">ThemeToggle</span>({ mode, onChange }) {
+<span class="n">14</span>  <span class="k">const</span> next = mode === <span class="s">'dark'</span> ? <span class="s">'light'</span> : <span class="s">'dark'</span>
+<span class="n">15</span>
+<span class="n">16</span>  <span class="k">return</span> (
+<span class="n">17</span>    &lt;<span class="f">button</span> type=<span class="s">"button"</span> aria-label={<span class="s">`Switch to ${next} theme`</span>} onClick={() =&gt; <span class="f">onChange</span>(next)}&gt;
+<span class="n">18</span>      {next}
+<span class="n">19</span>    &lt;/<span class="f">button</span>&gt;
+<span class="n">20</span>  )
+<span class="n">21</span>}
+<span class="n">22</span>
+<span class="n">23</span><span class="k">export function</span> <span class="f">readStoredTheme</span>() {
+<span class="n">24</span>  <span class="k">return</span> localStorage.<span class="f">getItem</span>(<span class="s">'theme'</span>) ?? <span class="s">'dark'</span>
+<span class="n">25</span>}
+<span class="n">26</span>
+<span class="n">27</span><span class="k">export function</span> <span class="f">storeTheme</span>(mode) {
+<span class="n">28</span>  localStorage.<span class="f">setItem</span>(<span class="s">'theme'</span>, mode)
+<span class="n">29</span>}</div>
+        <div class="bar" style="border-top: 1px solid var(--line); gap: 12px"><strong>Terminal</strong><span class="muted">Problems</span><span class="muted">Output</span>
+          
+          <span style="display: flex; flex-shrink: 0; margin-left: auto">
+            <button class="ico" aria-label="New terminal" title="New terminal">+</button>
+          </span>
+        </div>
+        <div style="height: 170px; flex-shrink: 0; display: flex">
+          <div class="mono" style="flex: 1; min-width: 0; box-sizing: border-box; padding: 12px; overflow: auto"><sc-if value="{{ isRun }}">$ npm test<br><span class="muted">Running tests…</span></sc-if><sc-if value="{{ notRun }}">$ <span class="muted">Ready</span></sc-if></div>
+          <ul class="sessions" aria-label="Terminal sessions">
+            <li><button class="sess" aria-pressed="false"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v10H2zM4.5 6l2 2-2 2M8 10.5h3"></path></svg><span>{{ shell }}</span></button></li>
+            <li class="sel"><button class="sess" aria-pressed="true"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v10H2zM4.5 6l2 2-2 2M8 10.5h3"></path></svg><span>{{ shell }}</span></button><button class="ico kill" aria-label="Kill this session"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.5 8.5h6l.5-8.5"></path></svg></button></li>
+          </ul>
+        </div>
+      </main>
+      <section class="glass chat" aria-label="Chat" style="width: 380px; flex-shrink: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line)">
+        <div class="dots" aria-hidden="true"></div>
+        <div class="bar">
+          <span style="min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis"><strong>Chat</strong> · {{ title }}</span>
+          <button class="ico" aria-label="New chat">+</button>
+          <button class="ico {{ histOn }}" aria-label="History"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"></circle><path d="M8 5v3l2 1.5"></path></svg></button>
+          <button class="ico" aria-label="More actions">…</button>
+        </div>
+        <div style="flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px">
+<sc-if value="{{ isEmpty }}"><div class="muted" style="margin: auto; text-align: center">Ask about this project<br>or describe a change.</div></sc-if>
+<sc-if value="{{ isRun }}"><div style="background: var(--sel); border-radius: 10px; padding: 8px 10px">Add a theme toggle to the app</div><div>I'll add a small theme module and wire it into App.</div><div class="muted">▸ Read App.tsx</div><div class="muted">▸ Created theme.ts</div><div class="muted">▸ Edited App.tsx</div><div style="display: flex; align-items: center; gap: 8px"><span class="pulse" aria-hidden="true"></span><span>Running tests…</span></div></sc-if>
+<sc-if value="{{ isWorking }}"><div style="background: var(--sel); border-radius: 10px; padding: 8px 10px">Add a theme toggle to the app</div><div>I'll add a small theme module and wire it into App.</div><div class="muted">▸ Read App.tsx</div><div style="display: flex; align-items: center; gap: 8px"><span class="pulse" aria-hidden="true"></span><span>Writing theme.ts…</span></div></sc-if>
+<sc-if value="{{ isApproval }}"><div style="background: var(--sel); border-radius: 10px; padding: 8px 10px">Add a theme toggle to the app</div><div>I'll add a small theme module and wire it into App.</div><div class="muted">▸ Read App.tsx</div><div class="muted">▸ Created theme.ts</div><div class="muted">▸ Edited App.tsx</div><div>I want to run the tests to check the change.</div></sc-if>
+<sc-if value="{{ isMcp }}"><div style="background: var(--sel); border-radius: 10px; padding: 8px 10px">Add a theme toggle to the app</div><div>I'll add a small theme module and wire it into App.</div><div class="muted">▸ Read App.tsx</div><div>I need a tool from Figma to continue.</div></sc-if>
+<sc-if value="{{ isReview }}"><div style="background: var(--sel); border-radius: 10px; padding: 8px 10px">Add a theme toggle to the app</div><div>I'll add a small theme module and wire it into App.</div><div class="muted">▸ Read App.tsx</div><div class="muted">▸ Created theme.ts</div><div class="muted">▸ Edited App.tsx</div><div class="muted">▸ Ran npm test</div><div>Tests passed. Review the changes. Select a file to open its diff.</div></sc-if>
+<sc-if value="{{ isPicking }}"><div style="background: var(--sel); border-radius: 10px; padding: 8px 10px">Add a theme toggle to the app</div><div>I'll add a small theme module and wire it into App.</div><div class="muted">▸ Read App.tsx</div><div class="muted">▸ Created theme.ts</div><div class="muted">▸ Edited App.tsx</div></sc-if>
+<sc-if value="{{ isCloud }}"><div style="background: var(--sel); border-radius: 10px; padding: 8px 10px">Add a theme toggle to the app</div><div class="muted cl"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 12.5a3 3 0 0 1-.3-6 4 4 0 0 1 7.7 1 2.5 2.5 0 0 1-.4 5z"></path></svg> Cloud reply</div><div>I'll add a small theme module and wire it into App.</div><div class="muted">▸ Read App.tsx</div></sc-if>
+</div>
+<sc-if value="{{ isRun }}"><div class="float" style="margin: 0 12px 8px; border-radius: 10px"><div style="display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; border-bottom: 1px solid var(--line)"><span>2 files changed</span><span style="display: flex; gap: 4px"><button class="go">Keep</button><button>Undo</button></span></div><div class="mono" style="padding: 4px 8px; font-size: 11px">theme.ts  +12<br>App.tsx  +4 −1</div></div></sc-if>
+<sc-if value="{{ isReview }}"><div class="float" style="margin: 0 12px 8px; border-radius: 10px"><div style="display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; border-bottom: 1px solid var(--line)"><span>2 files changed</span><span style="display: flex; gap: 4px"><button class="go">Keep all</button><button>Undo all</button></span></div><div class="item"><span class="mono" style="font-size: 11px">theme.ts  +12</span><span style="display: flex; gap: 4px"><button aria-label="Keep theme.ts">✓</button><button aria-label="Undo theme.ts">↶</button></span></div><div class="item"><span class="mono" style="font-size: 11px">App.tsx  +4 −1</span><span style="display: flex; gap: 4px"><button aria-label="Keep App.tsx">✓</button><button aria-label="Undo App.tsx">↶</button></span></div></div></sc-if>
+<sc-if value="{{ isApproval }}"><div class="float" style="margin: 0 12px 8px; border-radius: 10px"><div style="padding: 6px 10px; border-bottom: 1px solid var(--line)"><strong>Run this command?</strong></div><div class="mono" style="padding: 8px 10px; background: var(--chip)">npm test</div><div style="display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px"><button class="go">Allow once</button><button>Always for this project</button><button>Skip</button></div></div></sc-if>
+<sc-if value="{{ isMcp }}"><div class="float" style="margin: 0 12px 8px; border-radius: 10px"><div style="padding: 6px 10px; border-bottom: 1px solid var(--line)"><strong>Use a Figma tool?</strong></div><div style="padding: 8px 10px; background: var(--chip)">Server: Figma<br>Tool: <span class="mono">[Tool name]</span><br>Arguments: <span class="mono">[Arguments]</span></div><div class="cl" style="display: flex; align-items: center; gap: 6px; padding: 8px 10px 0"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 12.5a3 3 0 0 1-.3-6 4 4 0 0 1 7.7 1 2.5 2.5 0 0 1-.4 5z"></path></svg> Sends data off this machine</div><div style="display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px"><button class="go">Allow once</button><button>Always for this project</button><button>Skip</button></div></div></sc-if>
+<sc-if value="{{ isEmpty }}"><div class="pop" style="margin: 0 12px 8px; padding: 4px"><div class="item sel"><span><strong>/diagram</strong> · Flow or architecture diagram in Figma</span></div><div class="item"><span><strong>/screen</strong> · Screen or component in Figma</span></div><div class="item"><span><strong>/from-file</strong> · Figma visual from the open file</span></div></div></sc-if>
+<sc-if value="{{ isModels }}"><div class="pop" style="margin: 0 12px 8px; padding: 4px"><div class="head">On this machine</div><div class="item sel"><span>llama3</span><span aria-label="Selected">✓</span></div><div class="item"><span>Auto (local only)</span></div><div class="head cl" style="border-top: 1px solid var(--line); margin-top: 4px"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 12.5a3 3 0 0 1-.3-6 4 4 0 0 1 7.7 1 2.5 2.5 0 0 1-.4 5z"></path></svg> Cloud · sends data off this machine</div><div class="item"><span>[Cloud model name]</span><span class="muted">Needs API key</span></div><div class="item" style="border-top: 1px solid var(--line)"><span>Manage models…</span></div></div></sc-if>
+<sc-if value="{{ isConsent }}"><div class="pop" role="dialog" aria-label="Cloud consent" style="margin: 0 12px 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px"><strong class="cl"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 12.5a3 3 0 0 1-.3-6 4 4 0 0 1 7.7 1 2.5 2.5 0 0 1-.4 5z"></path></svg> Send to a cloud model?</strong><span>[Provider] will receive your messages, attached files and tool results from this project.</span><span style="display: flex; gap: 4px"><button class="go">Allow for this project</button><button>Stay local</button></span></div></sc-if>
+<div class="float composer {{ cloudClass }}" style="margin: 0 12px 20px; border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px">
+<sc-if value="{{ isCloud }}"><strong class="cl"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 12.5a3 3 0 0 1-.3-6 4 4 0 0 1 7.7 1 2.5 2.5 0 0 1-.4 5z"></path></svg> Cloud · data leaves this machine</strong></sc-if>
+<div style="display: flex; gap: 4px"><button>+ Add context</button><button>App.tsx ×</button></div>
+<div class="{{ inputClass }}" style="min-height: 36px">{{ placeholder }}</div>
+<div style="display: flex; align-items: center; gap: 4px"><button>Agent ▾</button><sc-if value="{{ isLocal }}"><button class="{{ modelOn }}">llama3 ▾</button></sc-if><sc-if value="{{ isCloud }}"><button class="cl"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 12.5a3 3 0 0 1-.3-6 4 4 0 0 1 7.7 1 2.5 2.5 0 0 1-.4 5z"></path></svg> [Model] ▾</button></sc-if><button>Ask first ▾</button><sc-if value="{{ canStop }}"><button aria-label="Stop" style="margin-left: auto">■</button></sc-if><sc-if value="{{ canSend }}"><button class="go" aria-label="Send" style="margin-left: auto">↑</button></sc-if></div>
+</div>
+</section>
+    </div>
+    <footer class="bar glass {{ footClass }}" style="height: 24px; border-bottom: 0; border-top: 1px solid var(--line); gap: 16px; font-size: 11px"><span>main</span><span>0 errors</span><sc-if value="{{ isLocal }}"><span style="margin-left: auto">● Local · llama3</span></sc-if><sc-if value="{{ isCloud }}"><span class="cl" style="margin-left: auto"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 12.5a3 3 0 0 1-.3-6 4 4 0 0 1 7.7 1 2.5 2.5 0 0 1-.4 5z"></path></svg> Cloud · [Provider]</span></sc-if><span>Ln 5, Col 3</span></footer>
+<sc-if value="{{ isHistory }}"><div class="scrim"><div class="pop" role="dialog" aria-label="Chat history" style="width: 560px"><div class="bar" style="justify-content: space-between"><strong>History</strong><button class="ico" aria-label="Close">×</button></div><div style="padding: 8px 12px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--line)"><input type="text" aria-label="Search history" placeholder="Search conversations"><div style="display: flex; align-items: center; gap: 4px"><button class="on">This project</button><button>All projects</button><label style="margin-left: auto"><input type="checkbox" checked=""> Show deleted</label></div></div><div style="padding: 4px"><div class="head">Today</div><div class="item sel" style="padding: 6px 8px"><span>● Add theme toggle<br><span class="muted">agentic-ide · 22:31 · current</span></span><span style="display: flex; gap: 4px"><button>Rename</button><button>Delete</button></span></div><div class="item " style="padding: 6px 8px"><span><span class="cl"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 12.5a3 3 0 0 1-.3-6 4 4 0 0 1 7.7 1 2.5 2.5 0 0 1-.4 5z"></path></svg> Review router logic</span><br><span class="muted">agentic-ide · 18:04 · used cloud</span></span><span style="display: flex; gap: 4px"><button>Rename</button><button>Delete</button></span></div><div class="item " style="padding: 6px 8px"><span>Add theme toggle (before Clear Chat)<br><span class="muted">agentic-ide · Cleared · messages kept</span></span><span style="display: flex; gap: 4px"><button>Restore</button></span></div><div class="head">Yesterday</div><div class="item " style="padding: 6px 8px"><span><s>Terminal resize bug</s><br><span class="muted">agentic-ide · Deleted</span></span><span style="display: flex; gap: 4px"><button>Restore</button></span></div></div><div class="item" style="padding: 8px 12px; border-top: 1px solid var(--line)"><span class="muted">Need an older state of all chats?</span><button>Time Machine…</button></div></div></div></sc-if>
+<sc-if value="{{ isTime }}"><div class="scrim"><div class="pop" role="dialog" aria-label="Time Machine" style="width: 420px"><div class="bar" style="justify-content: space-between"><strong>Time Machine</strong><button class="ico" aria-label="Close">×</button></div><div style="padding: 4px"><div class="item sel" style="padding: 6px 8px"><span>[Backup date and time] · Latest<br><span class="muted">[Projects and summary]</span></span></div><div class="item" style="padding: 6px 8px"><span>[Earlier backup]<br><span class="muted">[Projects and summary]</span></span></div></div><div style="margin: 8px 12px 12px; padding: 10px; border: 1px solid var(--accent); border-radius: 8px; display: flex; flex-direction: column; gap: 8px"><strong>Restore this backup?</strong><span>This overwrites your current chats in every project.</span><span style="display: flex; gap: 4px"><button class="go">Restore</button><button>Cancel</button></span></div></div></div></sc-if>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"look":{"editor":"enum","options":["desktop","particles","edges"],"default":"desktop"},"mode":{"editor":"enum","options":["dark","light"],"default":"dark"},"os":{"editor":"enum","options":["mac","windows"],"default":"mac"},"state":{"editor":"enum","options":["run","empty","working","approval","mcp","review","models","consent","cloud","history","timemachine"],"default":"run"},"opacity":{"editor":"range","min":40,"max":95,"step":1,"unit":"%","default":74},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const mode = this.props.mode ?? 'dark';
+const st = this.props.state ?? 'run';
+const isRun = st === 'run' || st === 'history' || st === 'timemachine';
+const isCloud = st === 'cloud';
+const isWin = this.props.os === 'windows';
+const canStop = isRun || st === 'working' || isCloud;
+const waiting = st === 'approval' || st === 'mcp';
+return {
+look: this.props.look ?? 'desktop', mode, alpha: (this.props.opacity ?? 74) / 100,
+isWin, isMac: !isWin, osClass: isWin ? 'win-os' : '', searchKey: isWin ? 'Ctrl+P' : '⌘P', shell: isWin ? 'powershell' : 'zsh',
+isRun, notRun: !isRun, isCloud, isLocal: !isCloud, canStop, canSend: !canStop && !waiting,
+isEmpty: st === 'empty', isWorking: st === 'working', isApproval: st === 'approval', isMcp: st === 'mcp', isReview: st === 'review',
+isModels: st === 'models', isConsent: st === 'consent', isPicking: st === 'models' || st === 'consent',
+isHistory: st === 'history', isTime: st === 'timemachine',
+title: st === 'empty' ? 'New chat' : 'Add theme toggle',
+placeholder: st === 'empty' ? '/' : waiting ? 'Waiting for your approval' : 'Add a follow-up, or type / for commands',
+inputClass: st === 'empty' ? '' : 'muted',
+cloudClass: isCloud ? 'cloud' : '', footClass: isCloud ? 'cloudbar' : '',
+modelOn: st === 'models' ? 'on' : '', histOn: st === 'history' || st === 'timemachine' ? 'on' : ''
+};
+}
+}
+</script>
+</body>
+</html>

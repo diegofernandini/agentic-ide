@@ -34,8 +34,22 @@ export default function TerminalPanel({ cwd }: Props) {
     const el = document.getElementById(`xterm-${id}`)
     if (!el) return
 
+    const isLight = window.matchMedia?.('(prefers-color-scheme: light)').matches ?? false
     const xterm = new XTerm({
-      theme: {
+      theme: isLight ? {
+        background: '#f4f4f6',
+        foreground: '#151519',
+        cursor: '#151519',
+        selectionBackground: 'rgba(168, 50, 26, 0.2)',
+        black: '#292930', brightBlack: '#747580',
+        red: '#a8321a', brightRed: '#8f2a17',
+        green: '#1e6b37', brightGreen: '#185c2e',
+        yellow: '#8a5a00', brightYellow: '#704900',
+        blue: '#14599c', brightBlue: '#104a83',
+        magenta: '#6b34c9', brightMagenta: '#5727aa',
+        cyan: '#087e8b', brightCyan: '#066a75',
+        white: '#55565f', brightWhite: '#151519',
+      } : {
         background: '#1e1e1e',
         foreground: '#d4d4d4',
         cursor: '#d4d4d4',
