@@ -726,7 +726,7 @@ import * as os from 'os'
 const terminals = new Map<string, ReturnType<typeof pty.spawn>>()
 
 ipcMain.handle('terminal-create', (_e, id: string, cwd: string) => {
-  const shell = process.env.SHELL || (os.platform() === 'win32' ? 'cmd.exe' : 'bash')
+  const shell = process.env.SHELL || (os.platform() === 'win32' ? 'powershell.exe' : 'bash')
   const term = pty.spawn(shell, [], {
     name: 'xterm-256color',
     cols: 80,

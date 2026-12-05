@@ -286,3 +286,10 @@ button.history-entry.is-active { background: var(--sel); }
 }
 .sidebar-header .sidebar-btn:hover { background: var(--sel); }
 .editor-breadcrumb .bc-btn--active { background: var(--sel); color: var(--fg); }
+
+/* Dividers need something solid behind them, or the window material tints them */
+.resizer { background: linear-gradient(var(--line), var(--line)), var(--solid); }
+.resizer:hover, .resizer:active, .resizer:focus-visible { background: var(--accent); }
+
+/* File type colors are picked for dark backgrounds */
+:root[data-theme='light'] :is(.tree-file-badge, .tab-icon, .sc-file-icon, .quick-result svg) { filter: brightness(.5) saturate(1.4); }

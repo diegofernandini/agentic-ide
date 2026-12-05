@@ -1861,7 +1861,7 @@
   height: 35px;
   overflow-x: auto;
   overflow-y: hidden;
-  border-bottom: 1px solid #1e1e1e;
+  border-bottom: 1px solid var(--line);
 }
 
 .tab-container::-webkit-scrollbar {
@@ -1875,7 +1875,7 @@
   background: var(--raised);
   color: var(--muted);
   font-size: 13px;
-  border-right: 1px solid #1e1e1e;
+  border-right: 1px solid var(--line);
   cursor: pointer;
   min-width: 120px;
   max-width: 200px;
