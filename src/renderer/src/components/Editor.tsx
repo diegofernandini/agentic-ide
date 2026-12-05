@@ -183,7 +183,8 @@ export default function Editor({ path, content, onChange, onSave, onSaveAs, sess
               WebkitBackgroundClip: 'text',
               WebkitTextFillColor: 'transparent',
               fontWeight: 800,
-              letterSpacing: '-1px'
+              letterSpacing: '-1px',
+              lineHeight: '1.3'
             }}>
               Agentic IDE
             </div>

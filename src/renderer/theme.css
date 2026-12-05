@@ -325,3 +325,10 @@ html.has-material.backdrop-app {
 .titlebar { display: flex; justify-content: space-between; }
 .titlebar-group { flex: 0 1 auto; }
 .titlebar-search { flex: 1 1 0; max-width: 360px; margin: 0 auto; }
+
+/* Composer menus open upwards, outside the dock, so only the card list may scroll */
+.chat-dock { overflow: visible; min-height: 0; }
+.chat-dock-cards { flex: 0 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+.chat-dock-cards > * { flex-shrink: 0; }
+.chat-dock-cards:empty { display: none; }
+.popover, .menubar-list { background: var(--solid); }

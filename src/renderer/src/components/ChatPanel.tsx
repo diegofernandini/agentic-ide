@@ -2251,6 +2251,8 @@ Rules:
       </div>
 
       <div className="chat-dock">
+        {/* Cards scroll on their own, so the composer menus are never clipped */}
+        <div className="chat-dock-cards">
         {routerRec && !routerRec.isOptimal && routerRec.recommendedModelToPull && (
           <div className="notice">
             <span>
@@ -2352,6 +2354,8 @@ Rules:
             <button className="btn" onClick={() => setShowAgentSettings(false)}>Done</button>
           </div>
         )}
+
+        </div>
 
         <div className={`composer${location !== 'local' ? ' composer--cloud' : ''}`}>
           {location !== 'local' && (
