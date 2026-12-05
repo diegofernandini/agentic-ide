@@ -332,3 +332,11 @@ html.has-material.backdrop-app {
 .chat-dock-cards > * { flex-shrink: 0; }
 .chat-dock-cards:empty { display: none; }
 .popover, .menubar-list { background: var(--solid); }
+
+/* ── Terminal splits and options menu ── */
+.terminal-body { display: flex; gap: 8px; }
+.terminal-xterm { flex: 1 1 0; min-width: 0; }
+.terminal-xterm + .terminal-xterm { border-left: 1px solid var(--line); padding-left: 8px; }
+.terminal-sessions li.is-split { padding-left: 12px; }
+.terminal-more { width: 18px; }
+.terminal-menu { position: fixed; top: auto; left: auto; overflow: auto; }

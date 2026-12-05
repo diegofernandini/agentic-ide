@@ -12,6 +12,7 @@ import { McpManager } from './mcp'
 import { A2AManager } from './a2a'
 import { McpHostManager } from './mcp-server'
 import { DeviceProfile, ModelRouter } from './model-router'
+import { listShellProfiles, parseWslList, ShellProfile } from './shells'
 
 const execFileAsync = promisify(execFile)
 const execAsync = promisify(exec)
@@ -742,9 +743,30 @@ import * as os from 'os'
 
 const terminals = new Map<string, ReturnType<typeof pty.spawn>>()
 
-ipcMain.handle('terminal-create', (_e, id: string, cwd: string) => {
-  const shell = process.env.SHELL || (os.platform() === 'win32' ? 'powershell.exe' : 'bash')
-  const term = pty.spawn(shell, [], {
+let shellProfiles: Promise<ShellProfile[]> | null = null
+function getShellProfiles(): Promise<ShellProfile[]> {
+  return shellProfiles ??= (async () => {
+    let wslDistros: string[] = []
+    let etcShells = ''
+    if (process.platform === 'win32') {
+      try {
+        const { stdout } = await execFileAsync('wsl.exe', ['-l', '-q'], { encoding: 'buffer', timeout: 3000 })
+        wslDistros = parseWslList(stdout as unknown as Buffer)
+      } catch {}
+    } else {
+      try { etcShells = await fs.promises.readFile('/etc/shells', 'utf-8') } catch {}
+    }
+    return listShellProfiles({ platform: process.platform, env: process.env, exists: fs.existsSync, wslDistros, etcShells })
+  })()
+}
+
+ipcMain.handle('terminal-profiles', async () => (await getShellProfiles()).map(({ id, label }) => ({ id, label })))
+
+ipcMain.handle('terminal-create', async (_e, id: string, cwd: string, profileId?: string) => {
+  // Only a profile found on this machine can be started; the renderer never supplies a path
+  const profile = profileId ? (await getShellProfiles()).find(p => p.id === profileId) : undefined
+  const shell = profile?.path || process.env.SHELL || (os.platform() === 'win32' ? 'powershell.exe' : 'bash')
+  const term = pty.spawn(shell, profile?.args ?? [], {
     name: 'xterm-256color',
     cols: 80,
     rows: 24,
@@ -752,7 +774,7 @@ ipcMain.handle('terminal-create', (_e, id: string, cwd: string) => {
     env: process.env as Record<string, string>
   })
   terminals.set(id, term)
-  const shellName = path.basename(shell).replace(/\.exe$/i, '')
+  const shellName = profile?.label ?? path.basename(shell).replace(/\.exe$/i, '')
   term.onData(data => {
     BrowserWindow.getAllWindows()[0]?.webContents.send(`terminal-data-${id}`, data)
   })

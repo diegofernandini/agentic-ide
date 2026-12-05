@@ -1027,7 +1027,10 @@ export default function App() {
             />
           )}
           {/* Hidden rather than unmounted so sessions keep running */}
-          <TerminalPanel key={rootPath || 'empty'} cwd={rootPath} height={layout.terminal} hidden={!terminalOpen} />
+          <TerminalPanel
+            key={rootPath || 'empty'} cwd={rootPath} height={layout.terminal} hidden={!terminalOpen}
+            onShow={() => setTerminalOpen(true)} onOpenFile={path => selectFile(path)}
+          />
             </>
           )}
         </div>

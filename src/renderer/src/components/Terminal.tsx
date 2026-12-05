@@ -4,35 +4,77 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { Plus, SquareTerminal, Trash2 } from 'lucide-react'
 import { currentTheme, terminalTheme, useTheme } from '../theme'
+import TerminalMenu, { Profile } from './TerminalMenu'
 import '@xterm/xterm/css/xterm.css'
 
 interface TermSession {
   id: string
   name: string
+  /** Sessions with the same group are shown side by side */
+  group: string
+  profile?: string
 }
 
 interface Props {
   cwd: string | null
   height?: number
   hidden?: boolean
+  onShow?: () => void
+  onOpenFile?: (path: string) => void
 }
 
-export default function TerminalPanel({ cwd, height, hidden }: Props) {
+const PROFILE_KEY = 'terminalProfile'
+const readDefaultProfile = () => { try { return localStorage.getItem(PROFILE_KEY) || '' } catch { return '' } }
+
+export default function TerminalPanel({ cwd, height, hidden, onShow, onOpenFile }: Props) {
   const [sessions, setSessions] = useState<TermSession[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const instances = useRef<Map<string, { xterm: XTerm; fit: FitAddon; observer: ResizeObserver }>>(new Map())
   const theme = useTheme()
+  const [profiles, setProfiles] = useState<Profile[]>([])
+  const [defaultProfile, setDefaultProfile] = useState(readDefaultProfile)
+  const activeGroup = sessions.find(s => s.id === activeId)?.group
 
-  function createSession() {
+  function createSession(options: { profile?: string; group?: string; command?: string } = {}) {
     const id = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2, 15)
-    setSessions(prev => [...prev, { id, name: 'shell' }])
+    const profile = options.profile || readDefaultProfile() || undefined
+    const session = { id, name: 'shell', group: options.group ?? id, profile }
+    setSessions(prev => {
+      // A split goes right after the sessions it shares a view with
+      const last = prev.map(s => s.group).lastIndexOf(session.group)
+      return last < 0 ? [...prev, session] : [...prev.slice(0, last + 1), session, ...prev.slice(last + 1)]
+    })
     setActiveId(id)
     // Spawn after render
-    setTimeout(() => spawnTerminal(id), 50)
+    setTimeout(() => spawnTerminal(id, profile, options.command), 50)
   }
 
-  async function spawnTerminal(id: string) {
+  function splitSession(profile?: string) {
+    const active = sessions.find(s => s.id === activeId)
+    createSession({ profile: profile ?? active?.profile, group: active?.group })
+  }
+
+  function chooseDefault(id: string) {
+    try { localStorage.setItem(PROFILE_KEY, id) } catch {}
+    setDefaultProfile(id)
+  }
+
+  const packagePath = cwd ? `${cwd.replace(/[\\/]$/, '')}/package.json` : null
+
+  async function loadScripts(): Promise<string[] | null> {
+    if (!packagePath) return null
+    try {
+      const text = await (window.api as any).readFile(packagePath)
+      if (!text) return null
+      // Names are typed into a shell, so anything unusual is left out
+      return Object.keys(JSON.parse(text).scripts ?? {}).filter(name => /^[\w:.-]+$/.test(name))
+    } catch {
+      return null
+    }
+  }
+
+  async function spawnTerminal(id: string, profile?: string, command?: string) {
     const el = document.getElementById(`xterm-${id}`)
     if (!el) return
 
@@ -60,7 +102,13 @@ export default function TerminalPanel({ cwd, height, hidden }: Props) {
     })
     instances.current.set(id, { xterm, fit, observer })
 
-    const shell = await window.api.terminalCreate(id, cwd || '')
+    let shell: unknown
+    try {
+      shell = await (window.api as any).terminalCreate(id, cwd || '', profile)
+    } catch (error) {
+      xterm.write(`\x1b[31mCould not start this shell: ${(error as Error).message}\x1b[0m\r\n`)
+      return
+    }
     if (typeof shell === 'string' && shell && shell !== id) {
       setSessions(prev => prev.map(s => s.id === id ? { ...s, name: shell } : s))
     }
@@ -72,6 +120,7 @@ export default function TerminalPanel({ cwd, height, hidden }: Props) {
 
     xterm.onData(data => window.api.terminalWrite(id, data))
     observer.observe(el)
+    if (command) window.api.terminalWrite(id, `${command}\r`)
   }
 
   function disposeSession(id: string) {
@@ -87,7 +136,12 @@ export default function TerminalPanel({ cwd, height, hidden }: Props) {
     disposeSession(id)
     setSessions(prev => {
       const next = prev.filter(s => s.id !== id)
-      if (id === activeId) setActiveId(next.length > 0 ? next[next.length - 1].id : null)
+      if (id === activeId) {
+        // Stay in the same split view when one of its panes is closed
+        const group = prev.find(s => s.id === id)?.group
+        const neighbor = next.filter(s => s.group === group).pop() ?? next[next.length - 1]
+        setActiveId(neighbor?.id ?? null)
+      }
       return next
     })
   }
@@ -103,10 +157,29 @@ export default function TerminalPanel({ cwd, height, hidden }: Props) {
     }
   }, [activeId, sessions.length, hidden])
 
+  useEffect(() => {
+    ;(window.api as any).terminalProfiles?.()?.then((list: Profile[] | null) => setProfiles(list ?? []))
+  }, [])
+
+  // Ctrl+Shift+` opens a terminal, Ctrl+Shift+5 splits the current one
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (!e.ctrlKey || !e.shiftKey || (e.code !== 'Backquote' && e.code !== 'Digit5')) return
+      e.preventDefault()
+      e.stopPropagation()
+      onShow?.()
+      if (e.code === 'Backquote') createSession()
+      else splitSession()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  })
+
   // "New Terminal" from the application menu
   useEffect(() => {
-    window.addEventListener('terminal-new', createSession)
-    return () => window.removeEventListener('terminal-new', createSession)
+    const onNew = () => createSession()
+    window.addEventListener('terminal-new', onNew)
+    return () => window.removeEventListener('terminal-new', onNew)
   }, [cwd])
 
   // Create first session on mount and cleanup on unmount
@@ -121,9 +194,19 @@ export default function TerminalPanel({ cwd, height, hidden }: Props) {
     <div className="terminal-panel" style={{ height, display: hidden ? 'none' : 'flex' }}>
       <div className="panel-bar terminal-header">
         <strong>Terminal</strong>
-        <button className="icon-btn push-right" onClick={createSession} aria-label="New terminal" title="New terminal">
+        <button className="icon-btn push-right" onClick={() => createSession()} aria-label="New terminal" title="New terminal">
           <Plus size={14} strokeWidth={1.8} />
         </button>
+        <TerminalMenu
+          profiles={profiles}
+          defaultProfile={defaultProfile}
+          onNew={profile => createSession({ profile })}
+          onSplit={splitSession}
+          onDefault={chooseDefault}
+          loadScripts={loadScripts}
+          onRunScript={script => createSession({ command: `npm run ${script}` })}
+          onConfigureTasks={() => { if (packagePath) onOpenFile?.(packagePath) }}
+        />
       </div>
       <div className="terminal-main">
         <div className="terminal-body" ref={containerRef}>
@@ -132,13 +215,14 @@ export default function TerminalPanel({ cwd, height, hidden }: Props) {
               key={s.id}
               id={`xterm-${s.id}`}
               className="terminal-xterm"
-              style={{ display: s.id === activeId ? 'block' : 'none' }}
+              style={{ display: s.group === activeGroup ? 'block' : 'none' }}
+              onFocus={() => setActiveId(s.id)}
             />
           ))}
         </div>
         <ul className="terminal-sessions" aria-label="Terminal sessions">
-          {sessions.map(s => (
-            <li key={s.id} className={s.id === activeId ? 'is-active' : ''}>
+          {sessions.map((s, i) => (
+            <li key={s.id} className={`${s.id === activeId ? 'is-active' : ''}${sessions[i - 1]?.group === s.group ? ' is-split' : ''}`}>
               <button className="terminal-session" aria-pressed={s.id === activeId} onClick={() => setActiveId(s.id)}>
                 <SquareTerminal size={14} strokeWidth={1.6} />
                 <span>{s.name}</span>
