@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react'
 import { Plus, History, Zap, Copy, FilePlus, FileDiff, CheckCircle2, RotateCcw, X, Bot, ClipboardList, Bug, Layers, MessageCircleQuestion, Database, MoreHorizontal, ArrowUp, Square, Cloud, ChevronDown, Check, Undo2, Paperclip } from 'lucide-react'
 import ChatHistory, { Modal } from './ChatHistory'
 import { isCloudModel, modelLocation } from '../models'
+import { useTypewriter } from '../typewriter'
 import { filterMcpToolsForIntent } from './mcpToolFiltering'
 import { buildMcpToolGuidance } from './mcpToolGuidance'
 import { parsePlainTextToolCalls } from './ollamaToolCallParsing'
@@ -113,6 +114,7 @@ declare global {
       ollamaTags: () => Promise<string[]>
       ollamaChat: (payload: object, requestId?: string) => Promise<string>
       ollamaCancel?: (requestId: string) => Promise<void>
+      onOllamaChunk?: (requestId: string, cb: (text: string) => void) => () => void
       execCommand: (cwd: string, command: string) => Promise<{ success: boolean; stdout?: string; stderr?: string; error?: string }>
       mcpGetConfig: () => Promise<any>
       mcpSaveConfig: (config: any) => Promise<boolean>
@@ -345,6 +347,12 @@ function Markdown({ text }: { text: string }) {
   }
 
   return <div className="markdown-body">{parts}</div>
+}
+
+/** An assistant reply that types itself out while it is being written. */
+function TypedMessageContent({ live, content, ...rest }: { live: boolean } & React.ComponentProps<typeof MessageContent>) {
+  const typed = useTypewriter(content, live)
+  return <MessageContent content={typed} {...rest} />
 }
 
 function MessageContent({ content, writes, executes, onAccept, onRevert, onOpenDiff, onExecuteAllow, onExecuteAlwaysAllow, onExecuteCancel }: {
@@ -767,11 +775,26 @@ export default function ChatPanel({
     }))
   }, [activeId])
 
-  // Scrolls the message list only: scrollIntoView would also move every ancestor, including the window
+  // The list follows new text only while the reader is at the bottom. Scrolling up to read
+  // earlier messages stops it, and it resumes when they scroll back down.
+  // (scrollIntoView is avoided: it would also move every ancestor, including the window.)
+  const followRef = useRef(true)
   useEffect(() => {
     const list = bottomRef.current?.parentElement
-    list?.scrollTo?.({ top: list.scrollHeight, behavior: 'smooth' })
-  }, [messages])
+    if (!list) return
+    const toBottom = () => { if (followRef.current) list.scrollTop = list.scrollHeight }
+    const onScroll = () => { followRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < 48 }
+    list.addEventListener('scroll', onScroll, { passive: true })
+    const observer = new MutationObserver(toBottom)
+    observer.observe(list, { childList: true, subtree: true, characterData: true })
+    return () => { list.removeEventListener('scroll', onScroll); observer.disconnect() }
+  }, [])
+  useEffect(() => {
+    // Opening a session, or sending a message, always shows the latest
+    followRef.current = true
+    const list = bottomRef.current?.parentElement
+    if (list) list.scrollTop = list.scrollHeight
+  }, [activeId])
 
   function setMessages(updater: (prev: Message[]) => Message[]) {
     setSessions(prev => prev.map(s => {
@@ -1116,6 +1139,11 @@ Rules:
         } catch (e) { /* ignore */ }
     }
     setLoading(true)
+    if (!overrideHistory) {
+      followRef.current = true
+      const list = bottomRef.current?.parentElement
+      if (list) list.scrollTop = list.scrollHeight
+    }
     const run = runRef.current
     const stopped = () => run !== runRef.current
     setSessions(prev => prev.map(s => s.id === activeId ? { ...s, workspace: s.workspace || rootPath } : s))
@@ -1391,10 +1419,22 @@ Rules:
       }
 
       if (window.api && typeof window.api.ollamaChat === 'function') {
-        const body = await ollamaChatWithTimeout(chatPayload, 120000)
+        // Text is shown as it arrives; lines are handled one at a time, in order
+        let streamed = false
+        let pending = ''
+        let chain: Promise<void> = Promise.resolve()
+        const onChunk = (chunk: string) => {
+          streamed = true
+          pending += chunk
+          const lines = pending.split('\n')
+          pending = lines.pop() ?? ''
+          if (lines.length) chain = chain.then(() => processBodyLines(lines.join('\n')))
+        }
+        const body = await ollamaChatWithTimeout(chatPayload, 120000, onChunk)
+        await chain
         if (stopped()) return
         const text = String(body || '')
-        await processBodyLines(text)
+        await processBodyLines(streamed ? pending : text)
 
         if (!assistantText) {
           await tryParseFullJson(text)
@@ -2127,21 +2167,31 @@ Rules:
     }
   }
 
-  async function ollamaChatWithTimeout(chatPayload: any, timeoutMs = 120000) {
+  // The time limit counts from the last sign of life, so a long answer that keeps arriving is not cut off
+  async function ollamaChatWithTimeout(chatPayload: any, timeoutMs = 120000, onChunk?: (text: string) => void) {
     if (!window.api || typeof window.api.ollamaChat !== 'function') return ''
     const request = { id: `chat-${Date.now()}-${Math.random().toString(36).slice(2)}`, controller: new AbortController() }
     requestRef.current = request
-    return await Promise.race([
-      window.api.ollamaChat(chatPayload, request.id),
-      // Stop must not wait for the main process to answer
-      new Promise((_, reject) => request.controller.signal.addEventListener('abort', () => reject(new Error('Stopped')))),
-      new Promise((_, reject) => {
-        setTimeout(
-          () => reject(new Error(`Ollama request timed out after ${Math.round(timeoutMs / 1000)}s`)),
-          timeoutMs
-        )
-      })
-    ])
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let rearm = () => {}
+    const timedOut = new Promise<never>((_, reject) => {
+      rearm = () => {
+        clearTimeout(timer)
+        timer = setTimeout(() => reject(new Error(`Ollama request timed out after ${Math.round(timeoutMs / 1000)}s`)), timeoutMs)
+      }
+      rearm()
+    })
+    const unsubscribe = window.api.onOllamaChunk?.(request.id, text => { rearm(); onChunk?.(text) })
+    try {
+      return await Promise.race([
+        window.api.ollamaChat(chatPayload, request.id),
+        new Promise<never>((_, reject) => request.controller.signal.addEventListener('abort', () => reject(new Error('Stopped')))),
+        timedOut,
+      ])
+    } finally {
+      clearTimeout(timer)
+      unsubscribe?.()
+    }
   }
 
   function buildVisualPrompt(kind: 'diagram' | 'screen' | 'current-file') {
@@ -2270,7 +2320,8 @@ Rules:
           return (
             <div key={`msg-${activeId}-${i}`} className={`msg msg--${m.role}`}>
               <span className="sr-only">{m.role === 'user' ? 'You' : 'Assistant'}:</span>
-              <MessageContent
+              <TypedMessageContent
+                live={m.role === 'assistant' && i === messages.length - 1 && loading}
                 content={m.content}
                 writes={m.writes}
                 executes={m.executes}

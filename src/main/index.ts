@@ -513,7 +513,7 @@ ipcMain.handle('ollama-tags', async () => {
   })
 })
 
-function performOllamaChat(payload: any, signal?: AbortSignal): Promise<{ statusCode: number; data: string }> {
+function performOllamaChat(payload: any, signal?: AbortSignal, onChunk?: (text: string) => void): Promise<{ statusCode: number; data: string }> {
   return new Promise((resolve, reject) => {
     let body: string
     try {
@@ -548,7 +548,12 @@ function performOllamaChat(payload: any, signal?: AbortSignal): Promise<{ status
     }
     const req = http.request(options, (res) => {
       let data = ''
-      res.on('data', chunk => { data += chunk })
+      res.setEncoding('utf8')
+      res.on('data', (chunk: string) => {
+        data += chunk
+        // Successful replies are passed on as they arrive; errors are only reported at the end
+        if (res.statusCode === 200) onChunk?.(chunk)
+      })
       res.on('end', () => resolve({ statusCode: res.statusCode || 200, data }))
     })
     req.on('error', reject)
@@ -562,13 +567,14 @@ function performOllamaChat(payload: any, signal?: AbortSignal): Promise<{ status
 const chatRequests = new Map<string, AbortController>()
 ipcMain.handle('ollama-cancel', (_e, requestId: string) => { chatRequests.get(requestId)?.abort() })
 
-ipcMain.handle('ollama-chat', async (_e, payload: any, requestId?: string) => {
+ipcMain.handle('ollama-chat', async (event, payload: any, requestId?: string) => {
   const controller = new AbortController()
   if (requestId) chatRequests.set(requestId, controller)
   // Track the active model for the MCP host server
   if (payload?.model) mcpHostManager.setActiveModel(payload.model)
   try {
-    let result = await performOllamaChat(payload, controller.signal)
+    const onChunk = (text: string) => { if (requestId && !event.sender.isDestroyed()) event.sender.send(`ollama-chunk-${requestId}`, text) }
+    let result = await performOllamaChat(payload, controller.signal, onChunk)
     
     // Fallback: If model doesn't support tools, retry without tools
     if (result.statusCode === 400 && payload && payload.tools) {
@@ -590,7 +596,7 @@ ipcMain.handle('ollama-chat', async (_e, payload: any, requestId?: string) => {
         // Log the retry
         const logPath = path.join(app.getPath('userData'), 'chat-debug.log')
         fs.promises.appendFile(logPath, `[RETRY without tools at ${new Date().toISOString()}] original error: ${result.data.slice(0, 200)}\n`).catch(() => {})
-        result = await performOllamaChat(fallbackPayload, controller.signal)
+        result = await performOllamaChat(fallbackPayload, controller.signal, onChunk)
       }
     }
     

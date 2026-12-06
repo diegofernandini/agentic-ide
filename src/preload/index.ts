@@ -54,6 +54,12 @@ contextBridge.exposeInMainWorld('api', {
   getHistoricalSessions: () => ipcRenderer.invoke('get-historical-sessions'),
   ollamaTags: () => ipcRenderer.invoke('ollama-tags'),
   ollamaChat: (payload: object, requestId?: string) => ipcRenderer.invoke('ollama-chat', payload, requestId),
+  onOllamaChunk: (requestId: string, cb: (text: string) => void) => {
+    const channel = `ollama-chunk-${requestId}`
+    const listener = (_e: unknown, text: string) => cb(text)
+    ipcRenderer.on(channel, listener)
+    return () => { ipcRenderer.removeListener(channel, listener) }
+  },
   ollamaCancel: (requestId: string) => ipcRenderer.invoke('ollama-cancel', requestId),
   mcpGetConfig: () => ipcRenderer.invoke('mcp-get-config'),
   mcpSaveConfig: (config: any) => ipcRenderer.invoke('mcp-save-config', config),
