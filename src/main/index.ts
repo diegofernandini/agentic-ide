@@ -12,6 +12,7 @@ import { McpManager } from './mcp'
 import { A2AManager } from './a2a'
 import { McpHostManager } from './mcp-server'
 import { DeviceProfile, ModelRouter } from './model-router'
+import { buildMenuTemplate } from './appMenu'
 import { listShellProfiles, parseWslList, ShellProfile } from './shells'
 
 const execFileAsync = promisify(execFile)
@@ -41,6 +42,13 @@ ipcMain.handle('edit-command', (event, command: 'cut' | 'copy' | 'paste') => {
   else event.sender.paste()
 })
 
+ipcMain.handle('set-app-menu', (event, menus: unknown) => {
+  if (process.platform !== 'darwin') return
+  const sender = event.sender
+  const template = buildMenuTemplate(menus, id => { if (!sender.isDestroyed()) sender.send('menu-run', id) })
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+})
+
 function createWindow() {
   const isMac = process.platform === 'darwin'
   const isWindows = process.platform === 'win32'
@@ -55,7 +63,7 @@ function createWindow() {
     ...(isMac ? {
       titleBarStyle: 'hiddenInset' as const,
       vibrancy: 'under-window' as const,
-      visualEffectState: 'followWindow' as const,
+      visualEffectState: 'active' as const,
       backgroundColor: '#00000000'
     } : {}),
     ...(isWindows ? {

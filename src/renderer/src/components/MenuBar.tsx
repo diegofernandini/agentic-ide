@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Check } from 'lucide-react'
 
 export type MenuItem =
-  | { label: string; run: () => void; hint?: string; checked?: boolean; disabled?: boolean }
+  | { label: string; run: () => void; hint?: string; checked?: boolean; disabled?: boolean; role?: 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll' }
   | 'separator'
 
 export default function MenuBar({ menus }: { menus: { label: string; items: MenuItem[] }[] }) {

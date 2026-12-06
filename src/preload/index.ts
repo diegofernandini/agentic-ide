@@ -39,6 +39,12 @@ contextBridge.exposeInMainWorld('api', {
     material: process.platform === 'darwin' || (process.platform === 'win32' && Number(release().split('.')[2]) >= 22621)
   },
   setTheme: (preference: string, theme: string) => ipcRenderer.invoke('set-theme', preference, theme),
+  setAppMenu: (menus: unknown) => ipcRenderer.invoke('set-app-menu', menus),
+  onMenuRun: (cb: (id: string) => void) => {
+    const listener = (_e: unknown, id: string) => cb(id)
+    ipcRenderer.on('menu-run', listener)
+    return () => { ipcRenderer.removeListener('menu-run', listener) }
+  },
   editCommand: (command: 'cut' | 'copy' | 'paste') => ipcRenderer.invoke('edit-command', command),
   terminalCreate: (id: string, cwd: string, profile?: string) => ipcRenderer.invoke('terminal-create', id, cwd, profile),
   terminalProfiles: () => ipcRenderer.invoke('terminal-profiles'),

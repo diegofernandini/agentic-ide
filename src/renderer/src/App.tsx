@@ -7,7 +7,7 @@ import {
   PanelLeft, PanelRight, Sun, Moon, Monitor, Cloud
 } from 'lucide-react'
 import Resizer from './components/Resizer'
-import { useThemePreference, useBackdrop, ThemePreference } from './theme'
+import { useThemePreference, useBackdrop, useGlass, GLASS_LEVELS, ThemePreference } from './theme'
 import MenuBar, { MenuItem } from './components/MenuBar'
 import { modelLocation } from './models'
 import FileTree from './components/FileTree'
@@ -160,6 +160,7 @@ export default function App() {
   const [chatOpen, setChatOpen] = useState(true)
   const [themePreference, setThemePreference] = useThemePreference()
   const [backdrop, setBackdrop, hasMaterial] = useBackdrop()
+  const [glassLevel, setGlassLevel] = useGlass()
   const [layout, setLayout] = useState(() => readLayout(null))
   const [branch, setBranch] = useState('')
 
@@ -610,11 +611,40 @@ export default function App() {
   const isMac = window.api.platform?.os === 'darwin'
   const ThemeIcon = themePreference === 'system' ? Monitor : themePreference === 'dark' ? Moon : Sun
 
+  // Mac: hand the menu to the system menu bar
+  const menuRuns = useRef(new Map<string, () => void>())
+  const sentMenu = useRef('')
+  useEffect(() => {
+    const api = (window as any).api
+    if (!isMac || !api?.setAppMenu) return
+    const runs = new Map<string, () => void>()
+    const data = appMenus().map(menu => ({
+      label: menu.label,
+      items: menu.items.map(item => {
+        if (item === 'separator') return { separator: true }
+        const id = `${menu.label}/${item.label}`
+        runs.set(id, item.run)
+        return { id, label: item.label, hint: item.hint, checked: item.checked, disabled: item.disabled, role: item.role }
+      }),
+    }))
+    menuRuns.current = runs
+    const text = JSON.stringify(data)
+    if (text === sentMenu.current) return
+    sentMenu.current = text
+    api.setAppMenu(data)
+  })
+  useEffect(() => {
+    const api = (window as any).api
+    if (!isMac || !api?.onMenuRun) return
+    return api.onMenuRun((id: string) => menuRuns.current.get(id)?.())
+  }, [])
+
   function appMenus(): { label: string; items: MenuItem[] }[] {
     const noFile = !openFile || !!diffInfo || activeSidebar === 'dashboard'
     const editor = (command: string) => window.dispatchEvent(new CustomEvent('editor-command', { detail: command }))
-    const edit = (label: string, command: string, hint?: string): MenuItem =>
-      ({ label, hint, disabled: noFile, run: () => editor(command) })
+    // On Mac, standard editing commands use the system's own, so they also work in the chat and terminal
+    const edit = (label: string, command: string, hint?: string, role?: 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll'): MenuItem =>
+      ({ label, hint, role: isMac ? role : undefined, disabled: isMac && role ? false : noFile, run: () => editor(command) })
     const show = (panel: 'explorer' | 'git') => { setActiveSidebar(panel); setSidebarOpen(true) }
     const leaveDashboard = () => { if (activeSidebar === 'dashboard') setActiveSidebar('explorer') }
     const theme = (label: string, value: ThemePreference): MenuItem =>
@@ -628,18 +658,18 @@ export default function App() {
         { label: 'Save As…', disabled: noFile, run: () => saveFileAs(fileContent) },
         'separator',
         { label: 'Close Tab', disabled: !openFile, run: () => { if (openFile) closeTab(openFile) } },
-        { label: 'Exit', run: () => window.close() },
+        ...(isMac ? [] : [{ label: 'Exit', run: () => window.close() }]),
       ] },
       { label: 'Edit', items: [
-        edit('Undo', 'undo', 'Ctrl+Z'), edit('Redo', 'redo', 'Ctrl+Y'),
+        edit('Undo', 'undo', 'Ctrl+Z', 'undo'), edit('Redo', 'redo', 'Ctrl+Y', 'redo'),
         'separator',
-        edit('Cut', 'cut', 'Ctrl+X'), edit('Copy', 'copy', 'Ctrl+C'), edit('Paste', 'paste', 'Ctrl+V'),
+        edit('Cut', 'cut', 'Ctrl+X', 'cut'), edit('Copy', 'copy', 'Ctrl+C', 'copy'), edit('Paste', 'paste', 'Ctrl+V', 'paste'),
         'separator',
         edit('Find', 'actions.find', 'Ctrl+F'), edit('Replace', 'editor.action.startFindReplaceAction'),
         edit('Format Document', 'editor.action.formatDocument'),
       ] },
       { label: 'Selection', items: [
-        edit('Select All', 'editor.action.selectAll', 'Ctrl+A'),
+        edit('Select All', 'editor.action.selectAll', 'Ctrl+A', 'selectAll'),
         edit('Expand Selection', 'editor.action.smartSelect.expand'),
         'separator',
         edit('Copy Line Down', 'editor.action.copyLinesDownAction'),
@@ -658,6 +688,8 @@ export default function App() {
         { label: 'Reset Panel Sizes', run: () => (['explorer', 'chat', 'terminal'] as const).forEach(k => resize(k, DEFAULT_LAYOUT[k])) },
         'separator',
         theme('Theme: System', 'system'), theme('Theme: Dark', 'dark'), theme('Theme: Light', 'light'),
+        'separator',
+        ...GLASS_LEVELS.map((level): MenuItem => ({ label: `Glass: ${level.label}`, checked: glassLevel === level.id, run: () => setGlassLevel(level.id) })),
         'separator',
         { label: 'Background: Built-in', checked: backdrop === 'app', run: () => setBackdrop('app') },
         { label: 'Background: Desktop Glass', checked: backdrop === 'desktop', disabled: !hasMaterial, run: () => setBackdrop('desktop') },

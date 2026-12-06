@@ -52,6 +52,30 @@ function applyBackdrop(backdrop: Backdrop) {
   root.classList.toggle('has-material', backdrop === 'app' || !!platformInfo()?.material)
 }
 
+/** How much of the window material shows through the panels. */
+export type GlassLevel = 'frosted' | 'balanced' | 'clear'
+export const GLASS_LEVELS: { id: GlassLevel; label: string; alpha: number }[] = [
+  { id: 'frosted', label: 'Frosted', alpha: 0.74 },
+  { id: 'balanced', label: 'Balanced', alpha: 0.5 },
+  { id: 'clear', label: 'Clear', alpha: 0.3 },
+]
+const GLASS_KEY = 'glassLevel'
+
+export function useGlass() {
+  const [level, setLevel] = useState<GlassLevel>(() => {
+    try {
+      const v = localStorage.getItem(GLASS_KEY)
+      if (GLASS_LEVELS.some(l => l.id === v)) return v as GlassLevel
+    } catch {}
+    return 'balanced'
+  })
+  useEffect(() => {
+    try { localStorage.setItem(GLASS_KEY, level) } catch {}
+    document.documentElement.style.setProperty('--glass-a', String(GLASS_LEVELS.find(l => l.id === level)!.alpha))
+  }, [level])
+  return [level, setLevel] as const
+}
+
 export function useBackdrop() {
   const [backdrop, setBackdrop] = useState<Backdrop>(readBackdrop)
   useEffect(() => {

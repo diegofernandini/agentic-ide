@@ -3,7 +3,7 @@
   color-scheme: dark;
   --tint: 255,255,255;
   --window: #101013;
-  --glass: rgba(22,22,25,.74);
+  --glass: rgba(22,22,25,var(--glass-a, .5));
   --surface: #161618;
   --solid: #1b1b1e;
   --raised: #222227;
@@ -30,7 +30,7 @@
   color-scheme: light;
   --tint: 0,0,0;
   --window: #dcdde1;
-  --glass: rgba(248,248,250,.76);
+  --glass: rgba(248,248,250,var(--glass-a, .5));
   --surface: #f4f4f6;
   --solid: #ffffff;
   --raised: #ececef;
