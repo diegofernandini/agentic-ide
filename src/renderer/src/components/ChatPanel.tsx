@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react'
-import { Plus, History, Zap, Copy, FilePlus, FileDiff, CheckCircle2, RotateCcw, X, Bot, ClipboardList, Bug, Layers, MessageCircleQuestion, Database, MoreHorizontal, ArrowUp, Cloud, ChevronDown, Check, Undo2, Paperclip } from 'lucide-react'
+import { Plus, History, Zap, Copy, FilePlus, FileDiff, CheckCircle2, RotateCcw, X, Bot, ClipboardList, Bug, Layers, MessageCircleQuestion, Database, MoreHorizontal, ArrowUp, Square, Cloud, ChevronDown, Check, Undo2, Paperclip } from 'lucide-react'
 import ChatHistory, { Modal } from './ChatHistory'
 import { isCloudModel, modelLocation } from '../models'
 import { filterMcpToolsForIntent } from './mcpToolFiltering'
@@ -111,7 +111,8 @@ declare global {
       restoreBackup: (name: string) => Promise<Session[] | null>
       getHistoricalSessions: () => Promise<Session[]>
       ollamaTags: () => Promise<string[]>
-      ollamaChat: (payload: object) => Promise<string>
+      ollamaChat: (payload: object, requestId?: string) => Promise<string>
+      ollamaCancel?: (requestId: string) => Promise<void>
       execCommand: (cwd: string, command: string) => Promise<{ success: boolean; stdout?: string; stderr?: string; error?: string }>
       mcpGetConfig: () => Promise<any>
       mcpSaveConfig: (config: any) => Promise<boolean>
@@ -570,6 +571,11 @@ export default function ChatPanel({
   const [isDragging, setIsDragging] = useState(false)
   const hasLoadedRef = useRef(false)
   const startTimeRef = useRef<number>(0)
+  // Stop bumps the run number; work started under an older number gives up
+  const runRef = useRef(0)
+  const requestRef = useRef<{ id: string; controller: AbortController } | null>(null)
+  const [runningCommands, setRunningCommands] = useState(0)
+  const busy = loading || runningCommands > 0
   const [alwaysAllowedCommands, setAlwaysAllowedCommands] = useState<Set<string>>(() => {
     try {
       const stored = localStorage.getItem('alwaysAllowedCommands')
@@ -1036,8 +1042,17 @@ Rules:
 
   async function executeAndReply(command: string, getMsgIdx: (msgs: Message[]) => number, execIdx: number, iteration: number) {
     if (!rootPath) return
-    const res = await window.api.execCommand(rootPath, command)
-    if (iteration < maxAgentIterations) setLoading(true)
+    const run = runRef.current
+    setRunningCommands(n => n + 1)
+    let res: Awaited<ReturnType<typeof window.api.execCommand>>
+    try {
+      res = await window.api.execCommand(rootPath, command)
+    } finally {
+      setRunningCommands(n => Math.max(0, n - 1))
+    }
+    // After Stop the result is still shown, but the agent does not continue
+    const stopped = run !== runRef.current
+    if (!stopped && iteration < maxAgentIterations) setLoading(true)
     
     setMessages(prev => {
       const idx = getMsgIdx(prev)
@@ -1053,6 +1068,8 @@ Rules:
         } : m)
       }
 
+      if (stopped) return updatedMsgs
+
       const outputText = res.success 
         ? (res.stdout?.trim() 
           ? `Command \`${command}\` executed successfully.\n\nOutput:\n\`\`\`\n${res.stdout.trim()}\n\`\`\``
@@ -1067,7 +1084,7 @@ Rules:
         })
         return newHistory
       } else {
-        setTimeout(() => send(newHistory, iteration + 1), 0)
+        setTimeout(() => { if (run === runRef.current) send(newHistory, iteration + 1) }, 0)
       }
       return updatedMsgs
     })
@@ -1099,6 +1116,8 @@ Rules:
         } catch (e) { /* ignore */ }
     }
     setLoading(true)
+    const run = runRef.current
+    const stopped = () => run !== runRef.current
     setSessions(prev => prev.map(s => s.id === activeId ? { ...s, workspace: s.workspace || rootPath } : s))
     startTimeRef.current = Date.now()
 
@@ -1206,6 +1225,7 @@ Rules:
         }))
       ]
 
+      if (stopped()) return
       let assistantText = ''
       const activeIdAtSend = activeId
       let processedUpTo = 0
@@ -1241,6 +1261,7 @@ Rules:
       }
 
       const processOllamaJson = async (json: any) => {
+        if (stopped()) return
         if (json.prompt_eval_count) promptTokens = json.prompt_eval_count
         if (json.eval_count) responseTokens = json.eval_count
         
@@ -1371,6 +1392,7 @@ Rules:
 
       if (window.api && typeof window.api.ollamaChat === 'function') {
         const body = await ollamaChatWithTimeout(chatPayload, 120000)
+        if (stopped()) return
         const text = String(body || '')
         await processBodyLines(text)
 
@@ -1379,6 +1401,7 @@ Rules:
         }
       } else {
         const controller = new AbortController()
+        requestRef.current = { id: '', controller }
         const timeout = setTimeout(() => controller.abort(), 120000)
         const res = await fetch('http://localhost:11434/api/chat', {
           method: 'POST',
@@ -1518,6 +1541,7 @@ Rules:
         }
 
         for (const call of mcpCalls) {
+          if (stopped()) return
           let resultText = call.result || ''
 
           if (call.status !== 'completed') {
@@ -1564,6 +1588,7 @@ Rules:
           nextMessages.push(toolMsg)
         }
 
+        if (stopped()) return
         setMessages(() => nextMessages)
         setLoading(false)
         if (iteration >= maxAgentIterations) {
@@ -1574,7 +1599,7 @@ Rules:
           setLoading(false)
         } else {
           setLoading(true)
-          setTimeout(() => send(nextMessages, nextIteration), 500)
+          setTimeout(() => { if (!stopped()) send(nextMessages, nextIteration) }, 500)
         }
         return
       }
@@ -1586,6 +1611,7 @@ Rules:
       const blocks = (streamWrites.length > 0 || streamExecutes.length > 0) 
         ? { writes: streamWrites, executes: streamExecutes } 
         : await processBlocks(assistantText, iteration)
+      if (stopped()) return
 
       setMessages(prev => {
         const updated = [...prev]
@@ -1612,10 +1638,29 @@ Rules:
         generateSessionTitle(activeIdAtSend, [...history, { role: 'assistant', content: assistantText }])
       }
     } catch (err) {
-      setMessages(prev => [...prev, { role: 'assistant', content: `Error: ${String(err)}` }])
+      // A cancelled request is not an error worth reporting
+      if (!stopped()) setMessages(prev => [...prev, { role: 'assistant', content: `Error: ${String(err)}` }])
     } finally {
-      setLoading(false)
+      // An older run must not clear the indicator of a newer one
+      if (!stopped()) setLoading(false)
     }
+  }
+
+  function stop() {
+    runRef.current++
+    const request = requestRef.current
+    if (request) {
+      request.controller.abort()
+      if (request.id) window.api.ollamaCancel?.(request.id)
+      requestRef.current = null
+    }
+    setLoading(false)
+    setRunningCommands(0)
+    setMessages(prev => {
+      const last = prev[prev.length - 1]
+      const kept = last?.role === 'assistant' && !last.content ? prev.slice(0, -1) : prev
+      return [...kept, { role: 'assistant', content: 'Stopped.' }]
+    })
   }
 
   async function generateSessionTitle(sessionId: string, msgs: Message[]) {
@@ -1984,6 +2029,7 @@ Rules:
     }
     pendingMcpBatchRef.current = runningBatch
     setPendingMcpBatch(runningBatch)
+    const run = runRef.current
 
     let result: string
     if (!approved) {
@@ -2074,7 +2120,7 @@ Rules:
         setLoading(false)
       } else if (activeId === batch.sessionId) {
         setLoading(true)
-        setTimeout(() => send(nextMessages, completedBatch.iteration + 1), 500)
+        setTimeout(() => { if (run === runRef.current) send(nextMessages, completedBatch.iteration + 1) }, 500)
       } else {
         setLoading(false)
       }
@@ -2083,8 +2129,12 @@ Rules:
 
   async function ollamaChatWithTimeout(chatPayload: any, timeoutMs = 120000) {
     if (!window.api || typeof window.api.ollamaChat !== 'function') return ''
+    const request = { id: `chat-${Date.now()}-${Math.random().toString(36).slice(2)}`, controller: new AbortController() }
+    requestRef.current = request
     return await Promise.race([
-      window.api.ollamaChat(chatPayload),
+      window.api.ollamaChat(chatPayload, request.id),
+      // Stop must not wait for the main process to answer
+      new Promise((_, reject) => request.controller.signal.addEventListener('abort', () => reject(new Error('Stopped')))),
       new Promise((_, reject) => {
         setTimeout(
           () => reject(new Error(`Ollama request timed out after ${Math.round(timeoutMs / 1000)}s`)),
@@ -2452,9 +2502,15 @@ Rules:
                 </div>
               )}
             </div>
-            <button className="btn btn--primary btn--send push-right" onClick={submit} disabled={loading || !!pendingMcpBatch || !input.trim() || !model} aria-label="Send">
-              <ArrowUp size={14} strokeWidth={2.4} />
-            </button>
+            {busy ? (
+              <button className="btn btn--primary btn--send push-right" onClick={stop} aria-label="Stop" title="Stop">
+                <Square size={11} fill="currentColor" strokeWidth={0} />
+              </button>
+            ) : (
+              <button className="btn btn--primary btn--send push-right" onClick={submit} disabled={!!pendingMcpBatch || !input.trim() || !model} aria-label="Send" title="Send">
+                <ArrowUp size={14} strokeWidth={2.4} />
+              </button>
+            )}
           </div>
         </div>
       </div>
