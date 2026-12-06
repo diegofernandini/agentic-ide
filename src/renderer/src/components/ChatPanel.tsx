@@ -15,11 +15,17 @@ interface ExecuteAction {
   error?: string
 }
 
+// An action block opens with ```write:path, ```replace:path or ```execute. Models often add a language
+// label by mistake (```python then write:path on the next line), so that form is accepted too.
+const ACTION_BLOCK_SOURCE = '```(?:[\\w+#.-]*[ \\t]*\\n[ \\t]*(?=(?:write|replace|execute):))?(write|replace|execute)(?::\\s*([^\\n]*?))?\\s*\\n([\\s\\S]*?)```'
+
 interface Message {
   role: 'user' | 'assistant' | 'tool'
   content: string
   writes?: WriteAction[]
   executes?: ExecuteAction[]
+  /** Agent mode, but the reply held code and no file actions */
+  missedActions?: boolean
   elapsed?: number
   promptTokens?: number
   responseTokens?: number
@@ -365,7 +371,7 @@ function MessageContent({ content, writes, executes, onAccept, onRevert, onOpenD
   onExecuteAllow?: (command: string, always: boolean) => void
   onExecuteCancel?: (command: string) => void
 }) {
-  const blockRe = /```(write|replace|execute)(?::\s*([^\n]*?))?\s*\n([\s\S]*?)```/g
+  const blockRe = new RegExp(ACTION_BLOCK_SOURCE, 'g')
   const parts: React.ReactNode[] = []
   let last = 0
   let match
@@ -1323,7 +1329,7 @@ Rules:
           return { ...s, messages: msgs }
         }))
 
-        const blockRe = /```(write|replace|execute)(?::\s*([^\n]*?))?\s*\n([\s\S]*?)```/g
+        const blockRe = new RegExp(ACTION_BLOCK_SOURCE, 'g')
         blockRe.lastIndex = processedUpTo
         let m
         while ((m = blockRe.exec(assistantText)) !== null) {
@@ -1652,6 +1658,9 @@ Rules:
         ? { writes: streamWrites, executes: streamExecutes } 
         : await processBlocks(assistantText, iteration)
       if (stopped()) return
+      const missedActions = activeSession.mode === 'agent' && !!rootPath
+        && blocks.writes.length === 0 && blocks.executes.length === 0
+        && toolCalls.length === 0 && /```[^\n]*\n[\s\S]+?```/.test(assistantText)
 
       setMessages(prev => {
         const updated = [...prev]
@@ -1659,6 +1668,7 @@ Rules:
           ...updated[updated.length - 1],
           writes: blocks.writes,
           executes: blocks.executes,
+          missedActions: missedActions || undefined,
           elapsed,
           promptTokens,
           responseTokens,
@@ -1684,6 +1694,15 @@ Rules:
       // An older run must not clear the indicator of a newer one
       if (!stopped()) setLoading(false)
     }
+  }
+
+  function retryAsActions() {
+    if (loading) return
+    const history: Message[] = [
+      ...messages.map(m => m.missedActions ? { ...m, missedActions: undefined } : m),
+      { role: 'user', content: 'Nothing was written to the project. Redo that as file actions: put each file in its own block that starts with ```write:path/to/file (no language label), and put the full file content inside.' }
+    ]
+    send(history)
   }
 
   function stop() {
@@ -1787,7 +1806,7 @@ Rules:
   }
 
   async function processBlocks(text: string, iteration: number): Promise<{ writes: WriteAction[]; executes: ExecuteAction[] }> {
-    const re = /```(write|replace|execute)(?::\s*([^\n]*?))?\s*\n([\s\S]*?)```/g
+    const re = new RegExp(ACTION_BLOCK_SOURCE, 'g')
     let match
     const writes: WriteAction[] = []
     const executes: ExecuteAction[] = []
@@ -2340,6 +2359,12 @@ Rules:
                   {m.images.map((img, idx) => (
                     <img key={idx} src={img} className="chat-msg-image" alt="attachment" onClick={() => window.open(img)} />
                   ))}
+                </div>
+              )}
+              {m.missedActions && i === messages.length - 1 && !loading && (
+                <div className="notice notice--bad" role="status">
+                  <span>No files were written. The reply has code but no file actions.</span>
+                  <button className="btn" onClick={retryAsActions}>Retry as file edits</button>
                 </div>
               )}
               {m.elapsed ? <div className="msg-elapsed">{m.elapsed.toFixed(1)}s</div> : null}
