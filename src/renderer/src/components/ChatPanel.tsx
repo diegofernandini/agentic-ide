@@ -8,6 +8,7 @@ import {
   readStartsOnAutopilot, useTypewriterSetting
 } from '../settings'
 import type { SettingsSection } from './SettingsModal'
+import DotField from './DotField'
 import { filterMcpToolsForIntent } from './mcpToolFiltering'
 import { buildMcpToolGuidance } from './mcpToolGuidance'
 import { parsePlainTextToolCalls } from './ollamaToolCallParsing'
@@ -2224,6 +2225,7 @@ Rules:
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
+      <DotField />
       {isDragging && (
         <div className="chat-dropzone-overlay">
           <div className="chat-dropzone-box">
