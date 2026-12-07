@@ -19,7 +19,7 @@ export function buildMenuTemplate(menus: unknown, run: (id: string) => void): Me
         if (item.separator) return { type: 'separator' }
         if (typeof item.role === 'string' && ROLES.has(item.role)) return { role: item.role as 'undo', label: text(item.label) }
         // Shortcuts are only displayed; the app handles the keys itself
-        const key = /^Ctrl\+((?:Shift\+)?[A-Za-z0-9`])$/.exec(typeof item.hint === 'string' ? item.hint : '')
+        const key = /^Ctrl\+((?:Shift\+)?[A-Za-z0-9`,])$/.exec(typeof item.hint === 'string' ? item.hint : '')
         const id = text(item.id)
         return {
           label: text(item.label),

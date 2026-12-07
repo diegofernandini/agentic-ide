@@ -3,6 +3,11 @@ import { Plus, History, Zap, Copy, FilePlus, FileDiff, CheckCircle2, RotateCcw, 
 import ChatHistory, { Modal } from './ChatHistory'
 import { isCloudModel, modelLocation } from '../models'
 import { useTypewriter } from '../typewriter'
+import {
+  MAX_AGENT_ITERATIONS, useMaxIterations, useMcpApproval, useAllowedCommands, allowCommand,
+  readStartsOnAutopilot, useTypewriterSetting
+} from '../settings'
+import type { SettingsSection } from './SettingsModal'
 import { filterMcpToolsForIntent } from './mcpToolFiltering'
 import { buildMcpToolGuidance } from './mcpToolGuidance'
 import { parsePlainTextToolCalls } from './ollamaToolCallParsing'
@@ -82,25 +87,6 @@ interface Session {
 
 const AGENT_MODES = ['agent', 'plan', 'debug', 'multitask', 'ask'] as const
 type AgentMode = typeof AGENT_MODES[number]
-const DEFAULT_MAX_AGENT_ITERATIONS = 10
-const MAX_AGENT_ITERATIONS = 100
-
-function getStoredMaxAgentIterations(): number {
-  try {
-    const stored = Number(localStorage.getItem('maxAgentIterations'))
-    if (Number.isInteger(stored) && stored >= 1 && stored <= MAX_AGENT_ITERATIONS) return stored
-  } catch {}
-  return DEFAULT_MAX_AGENT_ITERATIONS
-}
-
-function getStoredMcpApprovalRequired(): boolean {
-  try {
-    return localStorage.getItem('requireMcpToolApproval') !== 'false'
-  } catch {
-    return true
-  }
-}
-
 declare global {
   interface Window {
     api: {
@@ -166,6 +152,7 @@ interface Props {
   onActiveIdChange?: (id: string) => void
   openFiles?: string[]
   activeFile?: string | null
+  onOpenSettings?: (section: SettingsSection) => void
 }
 
 function newSession(count: number, mode: AgentMode = 'agent', workspace: string | null = null): Session {
@@ -357,7 +344,8 @@ function Markdown({ text }: { text: string }) {
 
 /** An assistant reply that types itself out while it is being written. */
 function TypedMessageContent({ live, content, ...rest }: { live: boolean } & React.ComponentProps<typeof MessageContent>) {
-  const typed = useTypewriter(content, live)
+  const [enabled] = useTypewriterSetting()
+  const typed = useTypewriter(content, live && enabled)
   return <MessageContent content={typed} {...rest} />
 }
 
@@ -489,7 +477,7 @@ export default function ChatPanel({
   onWriteFile, onRefreshTree, onOpenFile,
   onOpenDiff,
   onSessionsChange,
-  activeId: activeIdProp, onActiveIdChange, openFiles, activeFile
+  activeId: activeIdProp, onActiveIdChange, openFiles, activeFile, onOpenSettings
 }: Props) {
   const _dbg = (m: string) => console.debug && console.debug(`ChatPanel.effect: ${m}`)
   const [sessions, setSessions] = useState<Session[]>(() => [newSession(1, 'agent', rootPath)])
@@ -560,8 +548,8 @@ export default function ChatPanel({
   const [loading, setLoading] = useState(false)
   const [statusText, setStatusText] = useState('Generando ideas...')
   const [showHistory, setShowHistory] = useState(false)
-  const [autopilot, setAutopilot] = useState(false)
-  const autopilotRef = useRef(false)
+  const [autopilot, setAutopilot] = useState(readStartsOnAutopilot)
+  const autopilotRef = useRef(readStartsOnAutopilot())
   const bottomRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -574,9 +562,8 @@ export default function ChatPanel({
   const [menu, setMenu] = useState<'mode' | 'model' | 'permission' | 'more' | null>(null)
   const [slashIndex, setSlashIndex] = useState(0)
   const [consentFor, setConsentFor] = useState<string | null>(null)
-  const [showAgentSettings, setShowAgentSettings] = useState(false)
-  const [maxAgentIterations, setMaxAgentIterations] = useState(getStoredMaxAgentIterations)
-  const [requireMcpApproval, setRequireMcpApproval] = useState(getStoredMcpApprovalRequired)
+  const [maxAgentIterations] = useMaxIterations()
+  const [requireMcpApproval] = useMcpApproval()
   const [pendingMcpBatch, setPendingMcpBatch] = useState<PendingMcpBatch | null>(null)
   const pendingMcpBatchRef = useRef<PendingMcpBatch | null>(null)
   const [backups, setBackups] = useState<any[]>([])
@@ -590,13 +577,8 @@ export default function ChatPanel({
   const requestRef = useRef<{ id: string; controller: AbortController } | null>(null)
   const [runningCommands, setRunningCommands] = useState(0)
   const busy = loading || runningCommands > 0
-  const [alwaysAllowedCommands, setAlwaysAllowedCommands] = useState<Set<string>>(() => {
-    try {
-      const stored = localStorage.getItem('alwaysAllowedCommands')
-      if (stored) return new Set(JSON.parse(stored))
-    } catch {}
-    return new Set()
-  })
+  const [allowedCommandList] = useAllowedCommands()
+  const alwaysAllowedCommands = React.useMemo(() => new Set(allowedCommandList), [allowedCommandList])
 
   const [routerRec, setRouterRec] = useState<{
     taskCategory: string
@@ -636,19 +618,6 @@ export default function ChatPanel({
       }, 5000)
     }
   }
-
-  useEffect(() => {
-    _dbg('alwaysAllowedCommands -> save')
-    localStorage.setItem('alwaysAllowedCommands', JSON.stringify(Array.from(alwaysAllowedCommands)))
-  }, [alwaysAllowedCommands])
-
-  useEffect(() => {
-    localStorage.setItem('maxAgentIterations', String(maxAgentIterations))
-  }, [maxAgentIterations])
-
-  useEffect(() => {
-    localStorage.setItem('requireMcpToolApproval', String(requireMcpApproval))
-  }, [requireMcpApproval])
 
   useEffect(() => {
     const loadStoredSessions = async () => {
@@ -1910,7 +1879,7 @@ Rules:
 
   function handleExecuteAllow(msgIdx: number, execIdx: number, command: string, always: boolean) {
     if (always) {
-      setAlwaysAllowedCommands(prev => new Set([...prev, command]))
+      allowCommand(command)
     }
     
     // Set status to running
@@ -2292,7 +2261,7 @@ Rules:
             <div className="popover popover--down popover--end">
               <button className="menu-item" onClick={() => { startRename(activeSession.id, activeSession.name); setMenu(null) }}>Rename chat</button>
               <button className="menu-item" onClick={() => { clearSession(); setMenu(null) }}>Clear chat (kept in History)</button>
-              <button className="menu-item" onClick={() => { setShowAgentSettings(v => !v); setMenu(null) }}>Agent settings</button>
+              <button className="menu-item" onClick={() => { onOpenSettings?.('agent'); setMenu(null) }}>Settings…</button>
             </div>
           )}
         </div>
@@ -2462,26 +2431,6 @@ Rules:
                 <span><strong>{c.command}</strong> · {c.label}</span>
               </button>
             ))}
-          </div>
-        )}
-
-        {showAgentSettings && (
-          <div className="card card--padded">
-            <label className="setting">
-              Maximum agent iterations
-              <input
-                type="number" min={1} max={MAX_AGENT_ITERATIONS} value={maxAgentIterations}
-                onChange={event => {
-                  const value = Number(event.target.value)
-                  if (Number.isInteger(value) && value >= 1 && value <= MAX_AGENT_ITERATIONS) setMaxAgentIterations(value)
-                }}
-              />
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={requireMcpApproval} onChange={event => setRequireMcpApproval(event.target.checked)} />
-              Require approval before MCP tools run
-            </label>
-            <button className="btn" onClick={() => setShowAgentSettings(false)}>Done</button>
           </div>
         )}
 

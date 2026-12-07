@@ -13,6 +13,7 @@ import { modelLocation } from './models'
 import FileTree from './components/FileTree'
 import Editor from './components/Editor'
 import ChatPanel from './components/ChatPanel'
+import SettingsModal, { SettingsSection } from './components/SettingsModal'
 import TerminalPanel from './components/Terminal'
 import SourceControl from './components/SourceControl'
 import DiffView from './components/DiffView'
@@ -198,6 +199,7 @@ export default function App() {
 
   // Quick open
   const [quickOpen, setQuickOpen] = useState(false)
+  const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null)
   const [quickQuery, setQuickQuery] = useState('')
   const [allFiles, setAllFiles] = useState<string[]>([])
   const quickRef = useRef<HTMLInputElement>(null)
@@ -295,6 +297,10 @@ export default function App() {
   // Cmd+P to open quick open
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key === ',') {
+        e.preventDefault()
+        setSettingsSection(s => s ?? 'appearance')
+      }
       if ((e.metaKey || e.ctrlKey) && e.key === 'p') {
         e.preventDefault()
         setQuickOpen(o => !o)
@@ -653,6 +659,7 @@ export default function App() {
     return [
       { label: 'File', items: [
         { label: 'Open Folder…', run: openFolder },
+        { label: 'Settings…', hint: 'Ctrl+,', run: () => setSettingsSection('appearance') },
         'separator',
         { label: 'Save', hint: 'Ctrl+S', disabled: noFile, run: () => saveFile(fileContent) },
         { label: 'Save As…', disabled: noFile, run: () => saveFileAs(fileContent) },
@@ -754,6 +761,20 @@ export default function App() {
       </header>
 
       {/* Quick open overlay */}
+      {settingsSection && (
+        <SettingsModal
+          section={settingsSection}
+          onSection={setSettingsSection}
+          onClose={() => setSettingsSection(null)}
+          theme={themePreference} onTheme={setThemePreference}
+          glass={glassLevel} onGlass={setGlassLevel}
+          backdrop={backdrop} onBackdrop={setBackdrop} hasMaterial={hasMaterial}
+          panels={{ side: sidebarOpen, terminal: terminalOpen, chat: chatOpen }}
+          onPanel={(panel, open) => (panel === 'side' ? setSidebarOpen : panel === 'terminal' ? setTerminalOpen : setChatOpen)(open)}
+          onResetLayout={() => (['explorer', 'chat', 'terminal'] as const).forEach(k => resize(k, DEFAULT_LAYOUT[k]))}
+        />
+      )}
+
       {quickOpen && (
         <div className="quick-overlay" onClick={() => setQuickOpen(false)}>
           <div className="quick-panel" onClick={e => e.stopPropagation()}>
@@ -838,7 +859,8 @@ export default function App() {
               <LayoutDashboard size={17} strokeWidth={1.6} />
             </button>
             <button 
-              className="activity-btn" 
+              className={`activity-btn ${settingsSection ? 'activity-btn--active' : ''}`}
+              onClick={() => setSettingsSection('appearance')}
               aria-label="Settings"
             data-tooltip="Settings"
               data-tooltip-position="right"
@@ -1088,6 +1110,7 @@ export default function App() {
           onRefreshTree={refreshTree}
           onOpenFile={handleOpenFile}
           onOpenDiff={handleOpenDiff}
+          onOpenSettings={setSettingsSection}
           onSessionsChange={handleSessionsChange}
           activeId={activeId}
           onActiveIdChange={handleActiveIdChange}
