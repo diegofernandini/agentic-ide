@@ -194,7 +194,10 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .step summary, .step-line { display: flex; align-items: center; gap: 6px; cursor: default; }
 .step summary { cursor: pointer; }
 .step pre { margin-top: 4px; max-height: 250px; overflow: auto; padding: 8px; background: var(--solid); border-radius: 6px; color: var(--fg); }
-.pulse { width: 48px; height: 8px; flex-shrink: 0; background: radial-gradient(var(--accent) 1.4px, transparent 1.8px) 0 0 / 4px 4px; }
+/* Loader made of Braille dot characters */
+.dot-spinner { display: inline-block; flex-shrink: 0; min-width: 6.5ch; color: var(--accent); font-family: ui-monospace, 'SF Mono', Menlo, Consolas, 'Segoe UI Symbol', 'Apple Braille', monospace; font-size: 15px; line-height: 1; white-space: pre; letter-spacing: .04em; }
+.thinking-pick { display: inline-flex; align-items: center; gap: 12px; }
+.thinking-pick .num { width: auto; min-width: 110px; }
 
 .chat-dock { flex-shrink: 0; max-height: 75%; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 0 12px 16px; }
 .chat-dock > * { flex-shrink: 0; }

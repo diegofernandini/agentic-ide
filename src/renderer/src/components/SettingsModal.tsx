@@ -3,9 +3,11 @@ import { Palette, Bot, Wrench, PanelsTopLeft, Cloud, X } from 'lucide-react'
 import { Modal } from './ChatHistory'
 import { GLASS_LEVELS, GlassLevel, ThemePreference, Backdrop } from '../theme'
 import { isCloudModel } from '../models'
+import DotSpinner from './DotSpinner'
+import { SPINNERS, SpinnerId } from '../spinners'
 import {
   MAX_AGENT_ITERATIONS, useMaxIterations, useMcpApproval, useStartPermission, useAllowedCommands,
-  useTypewriterSetting, listCloudConsents, revokeCloudConsent, useSettingsVersion,
+  useTypewriterSetting, useThinkingStyle, listCloudConsents, revokeCloudConsent, useSettingsVersion,
 } from '../settings'
 
 export type SettingsSection = 'appearance' | 'agent' | 'tools' | 'layout'
@@ -95,6 +97,7 @@ export default function SettingsModal(props: SettingsProps) {
 
 function Appearance(p: SettingsProps) {
   const [typewriter, setTypewriter] = useTypewriterSetting()
+  const [thinking, setThinking] = useThinkingStyle()
   return (
     <>
       <Field title="Theme" hint="System follows your operating system.">
@@ -109,6 +112,14 @@ function Appearance(p: SettingsProps) {
         <Segmented label="Background" value={p.backdrop} onChange={p.onBackdrop} options={[
           { id: 'app', label: 'Built-in' }, { id: 'desktop', label: 'Desktop glass', disabled: !p.hasMaterial },
         ]} />
+      </Field>
+      <Field title="Thinking animation" hint="The loader shown while the model is working.">
+        <span className="thinking-pick">
+          <DotSpinner id={thinking} />
+          <select className="num" aria-label="Thinking animation" value={thinking} onChange={e => setThinking(e.target.value as SpinnerId)}>
+            {SPINNERS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </select>
+        </span>
       </Field>
       <Field title="Type out replies" hint="Chat replies appear letter by letter. Turn off to show them in full as they arrive.">
         <Switch label="Type out replies" checked={typewriter} onChange={setTypewriter} />

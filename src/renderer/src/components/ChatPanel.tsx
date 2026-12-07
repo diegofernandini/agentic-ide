@@ -5,10 +5,11 @@ import { isCloudModel, modelLocation } from '../models'
 import { useTypewriter } from '../typewriter'
 import {
   MAX_AGENT_ITERATIONS, useMaxIterations, useMcpApproval, useAllowedCommands, allowCommand,
-  readStartsOnAutopilot, useTypewriterSetting
+  readStartsOnAutopilot, useTypewriterSetting, useThinkingStyle
 } from '../settings'
 import type { SettingsSection } from './SettingsModal'
 import DotField from './DotField'
+import DotSpinner from './DotSpinner'
 import { filterMcpToolsForIntent } from './mcpToolFiltering'
 import { buildMcpToolGuidance } from './mcpToolGuidance'
 import { parsePlainTextToolCalls } from './ollamaToolCallParsing'
@@ -563,6 +564,7 @@ export default function ChatPanel({
   const [menu, setMenu] = useState<'mode' | 'model' | 'permission' | 'more' | null>(null)
   const [slashIndex, setSlashIndex] = useState(0)
   const [consentFor, setConsentFor] = useState<string | null>(null)
+  const [thinkingStyle] = useThinkingStyle()
   const [maxAgentIterations] = useMaxIterations()
   const [requireMcpApproval] = useMcpApproval()
   const [pendingMcpBatch, setPendingMcpBatch] = useState<PendingMcpBatch | null>(null)
@@ -2344,7 +2346,7 @@ Rules:
         })}
         {loading && (
           <div className="step-line" role="status">
-            <span className="pulse" aria-hidden="true" />
+            <DotSpinner id={thinkingStyle} />
             <span>{isWaitingFirstToken ? statusText : 'Working…'}</span>
           </div>
         )}

@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { SPINNERS, SpinnerId } from './spinners'
 
 /**
  * Preferences kept in localStorage and shared by every part of the window.
@@ -92,6 +93,14 @@ export function useTypewriterSetting() {
   const raw = useRaw('typewriter')
   const set = useCallback((value: boolean) => writeSetting('typewriter', value ? 'on' : 'off'), [])
   return [raw !== 'off', set] as const
+}
+
+/** The loader shown while the model is working. */
+export function useThinkingStyle() {
+  const raw = useRaw('thinkingStyle')
+  const id: SpinnerId = SPINNERS.some(s => s.id === raw) ? (raw as SpinnerId) : 'wave'
+  const set = useCallback((value: SpinnerId) => writeSetting('thinkingStyle', value), [])
+  return [id, set] as const
 }
 
 // ── Cloud models ─────────────────────────────────────────────────────────────
