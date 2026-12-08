@@ -7,7 +7,7 @@ import DotSpinner from './DotSpinner'
 import { SPINNERS, SpinnerId } from '../spinners'
 import {
   MAX_AGENT_ITERATIONS, useMaxIterations, useMcpApproval, useStartPermission, useAllowedCommands,
-  useTypewriterSetting, useThinkingStyle, listCloudConsents, revokeCloudConsent, useSettingsVersion,
+  useTypewriterSetting, useTypingCaretSetting, useThinkingStyle, listCloudConsents, revokeCloudConsent, useSettingsVersion,
 } from '../settings'
 
 export type SettingsSection = 'appearance' | 'agent' | 'tools' | 'layout'
@@ -98,6 +98,7 @@ export default function SettingsModal(props: SettingsProps) {
 function Appearance(p: SettingsProps) {
   const [typewriter, setTypewriter] = useTypewriterSetting()
   const [thinking, setThinking] = useThinkingStyle()
+  const [caret, setCaret] = useTypingCaretSetting()
   return (
     <>
       <Field title="Theme" hint="System follows your operating system.">
@@ -123,6 +124,9 @@ function Appearance(p: SettingsProps) {
       </Field>
       <Field title="Type out replies" hint="Chat replies appear letter by letter. Turn off to show them in full as they arrive.">
         <Switch label="Type out replies" checked={typewriter} onChange={setTypewriter} />
+      </Field>
+      <Field title="Typing cursor" hint="A blinking bar under the reply while it is being typed.">
+        <Switch label="Typing cursor" checked={caret} onChange={setCaret} />
       </Field>
     </>
   )

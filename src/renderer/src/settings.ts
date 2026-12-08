@@ -95,6 +95,13 @@ export function useTypewriterSetting() {
   return [raw !== 'off', set] as const
 }
 
+/** A blinking bar under the reply while it is being typed. */
+export function useTypingCaretSetting() {
+  const raw = useRaw('typingCaret')
+  const set = useCallback((value: boolean) => writeSetting('typingCaret', value ? 'on' : 'off'), [])
+  return [raw !== 'off', set] as const
+}
+
 /** The loader shown while the model is working. */
 export function useThinkingStyle() {
   const raw = useRaw('thinkingStyle')

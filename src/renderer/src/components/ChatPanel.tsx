@@ -5,11 +5,13 @@ import { isCloudModel, modelLocation } from '../models'
 import { useTypewriter } from '../typewriter'
 import {
   MAX_AGENT_ITERATIONS, useMaxIterations, useMcpApproval, useAllowedCommands, allowCommand,
-  readStartsOnAutopilot, useTypewriterSetting, useThinkingStyle
+  readStartsOnAutopilot, useTypewriterSetting, useTypingCaretSetting, useThinkingStyle
 } from '../settings'
 import type { SettingsSection } from './SettingsModal'
 import DotField from './DotField'
 import DotSpinner from './DotSpinner'
+import { findActionBlocks } from '../actionBlocks'
+import { activityMessages, prettyToolName, ActivityKind } from '../activity'
 import { filterMcpToolsForIntent } from './mcpToolFiltering'
 import { buildMcpToolGuidance } from './mcpToolGuidance'
 import { parsePlainTextToolCalls } from './ollamaToolCallParsing'
@@ -22,10 +24,6 @@ interface ExecuteAction {
   error?: string
 }
 
-// An action block opens with ```write:path, ```replace:path or ```execute. Models often add a language
-// label by mistake (```python then write:path on the next line), so that form is accepted too.
-const ACTION_BLOCK_SOURCE = '```(?:[\\w+#.-]*[ \\t]*\\n[ \\t]*(?=(?:write|replace|execute):))?(write|replace|execute)(?::\\s*([^\\n]*?))?\\s*\\n([\\s\\S]*?)```'
-
 interface Message {
   role: 'user' | 'assistant' | 'tool'
   content: string
@@ -33,6 +31,8 @@ interface Message {
   executes?: ExecuteAction[]
   /** Agent mode, but the reply held code and no file actions */
   missedActions?: boolean
+  /** Why file actions in the reply were not carried out */
+  blockedReason?: string
   elapsed?: number
   promptTokens?: number
   responseTokens?: number
@@ -345,14 +345,28 @@ function Markdown({ text }: { text: string }) {
 }
 
 /** An assistant reply that types itself out while it is being written. */
-function TypedMessageContent({ live, content, ...rest }: { live: boolean } & React.ComponentProps<typeof MessageContent>) {
+function TypedMessageContent({ live, content, onTyping, caret, ...rest }: { live: boolean; onTyping?: (typing: boolean) => void; caret?: boolean } & React.ComponentProps<typeof MessageContent>) {
   const [enabled] = useTypewriterSetting()
   const typed = useTypewriter(content, live && enabled)
-  return <MessageContent content={typed} {...rest} />
+  const typing = live && enabled && typed.length < content.length
+  // The chat panel hides its "working" line while text is being typed
+  useEffect(() => {
+    if (!live) return
+    onTyping?.(typing)
+    return () => onTyping?.(false)
+  }, [live, typing])
+  return (
+    <>
+      <MessageContent content={typed} final={!typing} {...rest} />
+      {typing && caret && <div className="type-caret-row" aria-hidden="true"><span className="type-caret" /></div>}
+    </>
+  )
 }
 
-function MessageContent({ content, writes, executes, onAccept, onRevert, onOpenDiff, onExecuteAllow, onExecuteAlwaysAllow, onExecuteCancel }: {
+function MessageContent({ content, final = true, writes, executes, onAccept, onRevert, onOpenDiff, onExecuteAllow, onExecuteAlwaysAllow, onExecuteCancel }: {
   content: string
+  /** False while text is still being typed: a block is only shown once its closing fence is in */
+  final?: boolean
   writes?: WriteAction[]
   executes?: ExecuteAction[]
   onAccept: (path: string) => void
@@ -361,12 +375,11 @@ function MessageContent({ content, writes, executes, onAccept, onRevert, onOpenD
   onExecuteAllow?: (command: string, always: boolean) => void
   onExecuteCancel?: (command: string) => void
 }) {
-  const blockRe = new RegExp(ACTION_BLOCK_SOURCE, 'g')
   const parts: React.ReactNode[] = []
   let last = 0
-  let match
 
-  while ((match = blockRe.exec(content)) !== null) {
+  for (const block of findActionBlocks(content, { final })) {
+    const match = { index: block.start, end: block.end, 1: block.type, 2: block.rawPath, 3: block.content }
     if (match.index > last) {
       parts.push(<Markdown key={`text-${last}`} text={content.slice(last, match.index)} />)
     }
@@ -404,7 +417,7 @@ function MessageContent({ content, writes, executes, onAccept, onRevert, onOpenD
             </div>
           </div>
         )
-        last = blockRe.lastIndex
+        last = match.end
         continue
       }
 
@@ -417,7 +430,7 @@ function MessageContent({ content, writes, executes, onAccept, onRevert, onOpenD
             <span>{exec.status === 'completed' ? 'Executed:' : exec.status === 'error' ? 'Failed:' : 'Running:'} <code style={{background: 'transparent', padding: 0}}>{command}</code></span>
           </div>
         )
-        last = blockRe.lastIndex
+        last = match.end
         continue
       }
 
@@ -427,7 +440,7 @@ function MessageContent({ content, writes, executes, onAccept, onRevert, onOpenD
           <span>Waiting for approval: <code>{command}</code></span>
         </div>
       )
-      last = blockRe.lastIndex
+      last = match.end
       continue
     }
 
@@ -455,7 +468,7 @@ function MessageContent({ content, writes, executes, onAccept, onRevert, onOpenD
         </div>
       </div>
     )
-    last = blockRe.lastIndex
+    last = match.end
   }
   if (last < content.length) {
     parts.push(<Markdown key={`text-${last}`} text={content.slice(last)} />)
@@ -548,7 +561,10 @@ export default function ChatPanel({
   }, [rootPath, activeId]);
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
-  const [statusText, setStatusText] = useState('Generando ideas...')
+  const [typing, setTyping] = useState(false)
+  const [quiet, setQuiet] = useState(false)
+  const [phraseIndex, setPhraseIndex] = useState(0)
+  const [typingCaret] = useTypingCaretSetting()
   const [showHistory, setShowHistory] = useState(false)
   const [autopilot, setAutopilot] = useState(readStartsOnAutopilot)
   const autopilotRef = useRef(readStartsOnAutopilot())
@@ -711,35 +727,36 @@ export default function ChatPanel({
     }
   }, [rootPath, sessions.length]);
 
-  useEffect(() => {
-    const STATUS_MESSAGES = [
-      'Generando ideas...',
-      'Pensando...',
-      'Uniendo conceptos...',
-      'Analizando contexto...',
-      'Estructurando respuesta...',
-      'Refinando detalles...'
-    ];
-    let intervalId: NodeJS.Timeout | null = null;
-    if (loading) {
-      let index = 0;
-      setStatusText(STATUS_MESSAGES[0]);
-      intervalId = setInterval(() => {
-        index = (index + 1) % STATUS_MESSAGES.length;
-        setStatusText(STATUS_MESSAGES[index]);
-      }, 3000);
-    } else {
-      setStatusText(STATUS_MESSAGES[0]);
-    }
-    return () => {
-      if (intervalId) clearInterval(intervalId);
-    };
-  }, [loading]);
-
   const activeSession = sessions.find(s => s.id === activeId) ?? sessions[0]
   const messages = Array.isArray(activeSession?.messages) ? activeSession.messages : []
   const lastMsg = messages.length > 0 ? messages[messages.length - 1] : undefined
   const isWaitingFirstToken = lastMsg && lastMsg.role === 'assistant' && !lastMsg.content
+
+  // What to say while the model or agent is busy and no text is being typed
+  const runningExec = lastMsg?.executes?.find(e => e.status === 'running')
+  const lastToolName = lastMsg?.tool_calls?.[lastMsg.tool_calls.length - 1]?.function?.name
+  let activityKind: ActivityKind = 'between'
+  let activityDetail = ''
+  if (isWaitingFirstToken) activityKind = 'waiting'
+  else if (runningExec || runningCommands > 0) { activityKind = 'command'; activityDetail = runningExec?.command ?? '' }
+  else if (lastToolName) { activityKind = 'tool'; activityDetail = prettyToolName(lastToolName) }
+  else if (lastMsg?.writes?.length) activityKind = 'writes'
+  const phrases = React.useMemo(() => activityMessages(activityKind, activityDetail), [activityKind, activityDetail])
+  const lastLength = lastMsg?.content?.length ?? 0
+  // Once text stops arriving for a moment, the "working" line comes back
+  useEffect(() => {
+    if (!busy || typing) { setQuiet(false); return }
+    const id = setTimeout(() => setQuiet(true), 700)
+    return () => clearTimeout(id)
+  }, [busy, typing, lastLength])
+  const showActivity = busy && !typing && (!!isWaitingFirstToken || quiet)
+  useEffect(() => {
+    setPhraseIndex(0)
+    if (!showActivity) return
+    const id = setInterval(() => setPhraseIndex(i => i + 1), 2800)
+    return () => clearInterval(id)
+  }, [phrases, showActivity])
+  const activityText = phrases[phraseIndex % phrases.length]
 
   useEffect(() => {
     _dbg('activeId -> update lastActive')
@@ -1235,6 +1252,7 @@ Rules:
       let assistantText = ''
       const activeIdAtSend = activeId
       let processedUpTo = 0
+      let blocked: string | null = null
       const streamWrites: WriteAction[] = []
       const streamExecutes: ExecuteAction[] = []
       let promptTokens = 0
@@ -1301,18 +1319,20 @@ Rules:
           return { ...s, messages: msgs }
         }))
 
-        const blockRe = new RegExp(ACTION_BLOCK_SOURCE, 'g')
-        blockRe.lastIndex = processedUpTo
-        let m
-        while ((m = blockRe.exec(assistantText)) !== null) {
-          processedUpTo = m.index + m[0].length
-          const type = m[1]
-          const filePath = m[2] ? decodeURIComponent(m[2].trim()) : ''
-          const blockContent = m[3]
-          if (!rootPath) continue
+        await consumeBlocks(false)
+      }
+
+      // Handles each action block as soon as it is complete. `final` is true once no more text is coming.
+      const consumeBlocks = async (final: boolean) => {
+        for (const block of findActionBlocks(assistantText, { from: processedUpTo, final })) {
+          processedUpTo = block.end
+          const type = block.type
+          const filePath = block.rawPath ? decodeURIComponent(block.rawPath.trim()) : ''
+          const blockContent = block.content
+          if (!rootPath) { blocked = blocked ?? 'No project folder is open, so nothing could be written. Open a folder and try again.'; continue }
 
           if (type === 'execute') {
-            if (activeSession.mode === 'ask' || activeSession.mode === 'plan') continue
+            if (activeSession.mode === 'ask' || activeSession.mode === 'plan') { blocked = blocked ?? `${activeSession.mode === 'plan' ? 'Plan' : 'Ask'} mode does not run commands. Switch to Agent mode to run them.`; continue }
             if (streamExecutes.length > 0) continue
             const command = blockContent.trim()
             if (command && rootPath) {
@@ -1323,12 +1343,11 @@ Rules:
             continue
           }
 
-          if (activeSession.mode === 'ask') continue
+          if (activeSession.mode === 'ask') { blocked = blocked ?? 'Ask mode does not change files. Switch to Agent mode to apply changes.'; continue }
 
           const isPlanMode = activeSession.mode === 'plan'
           const isPlanFile = filePath.endsWith('.md') && (filePath.startsWith('plans/') || filePath.includes('PLAN'))
-          if (isPlanMode && !isPlanFile) continue
-          if (isPlanMode && type === 'replace') continue
+          if (isPlanMode && (!isPlanFile || type === 'replace')) { blocked = blocked ?? 'Plan mode only writes the plan file. Switch to Agent mode to implement it.'; continue }
 
           const abs = filePath.startsWith(rootPath) ? filePath : joinPath(rootPath, filePath.replace(/^\//, ''))
           let prevContent: string | undefined
@@ -1622,6 +1641,9 @@ Rules:
         return
       }
 
+      if (stopped()) return
+      // The reply is complete: pick up a last block that ended with the closing fence
+      await consumeBlocks(true)
       const elapsed = Math.round((Date.now() - startTimeRef.current) / 1000)
       if (!assistantText.trim() && streamWrites.length === 0 && streamExecutes.length === 0) {
         assistantText = 'The model returned no visible text output.'
@@ -1641,6 +1663,7 @@ Rules:
           writes: blocks.writes,
           executes: blocks.executes,
           missedActions: missedActions || undefined,
+          blockedReason: blocked ?? undefined,
           elapsed,
           promptTokens,
           responseTokens,
@@ -1778,15 +1801,13 @@ Rules:
   }
 
   async function processBlocks(text: string, iteration: number): Promise<{ writes: WriteAction[]; executes: ExecuteAction[] }> {
-    const re = new RegExp(ACTION_BLOCK_SOURCE, 'g')
-    let match
     const writes: WriteAction[] = []
     const executes: ExecuteAction[] = []
     const isPlanMode = activeSession.mode === 'plan'
-    while ((match = re.exec(text)) !== null) {
-      const type = match[1]
-      const filePath = match[2] ? decodeURIComponent(match[2].trim()) : ''
-      const blockContent = match[3]
+    for (const block of findActionBlocks(text, { final: true })) {
+      const type = block.type
+      const filePath = block.rawPath ? decodeURIComponent(block.rawPath.trim()) : ''
+      const blockContent = block.content
 
       if (type === 'execute') {
         // Block execute in ask and plan modes
@@ -2314,6 +2335,8 @@ Rules:
               <span className="sr-only">{m.role === 'user' ? 'You' : 'Assistant'}:</span>
               <TypedMessageContent
                 live={m.role === 'assistant' && i === messages.length - 1 && loading}
+                onTyping={setTyping}
+                caret={typingCaret}
                 content={m.content}
                 writes={m.writes}
                 executes={m.executes}
@@ -2334,6 +2357,11 @@ Rules:
                   ))}
                 </div>
               )}
+              {m.blockedReason && (
+                <div className="notice notice--bad" role="status">
+                  <span>{m.blockedReason}</span>
+                </div>
+              )}
               {m.missedActions && i === messages.length - 1 && !loading && (
                 <div className="notice notice--bad" role="status">
                   <span>No files were written. The reply has code but no file actions.</span>
@@ -2344,10 +2372,10 @@ Rules:
             </div>
           )
         })}
-        {loading && (
+        {showActivity && (
           <div className="step-line" role="status">
             <DotSpinner id={thinkingStyle} />
-            <span>{isWaitingFirstToken ? statusText : 'Working…'}</span>
+            <span>{activityText}</span>
           </div>
         )}
         <div ref={bottomRef} />

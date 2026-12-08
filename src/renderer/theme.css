@@ -377,3 +377,9 @@ html, body, #root, .app { overflow: clip; }
 .dot--connecting { background: #e8cf8a; opacity: 1; }
 .dot--error { background: var(--bad); opacity: 1; }
 @media (max-width: 640px) { .settings { flex-direction: column; height: auto; } .settings-nav { width: auto; flex-direction: row; border-right: 0; border-bottom: 1px solid var(--edge); } }
+
+/* Blinking bar under a reply while it is typed */
+.type-caret-row { height: 16px; margin-top: -2px; }
+.type-caret { display: inline-block; width: 7px; height: 14px; border-radius: 1px; background: var(--accent); animation: caret-blink 1s steps(1) infinite; }
+@keyframes caret-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .type-caret { animation: none; } }
