@@ -15,6 +15,8 @@ import { activityMessages, prettyToolName, ActivityKind } from '../activity'
 import { filterMcpToolsForIntent } from './mcpToolFiltering'
 import { buildMcpToolGuidance } from './mcpToolGuidance'
 import { parsePlainTextToolCalls } from './ollamaToolCallParsing'
+import { NATIVE_TOOLS, NATIVE_TOOL_NAMES, nativeCallToBlock, escapesProject } from '../nativeActions'
+import { createThinkFilter } from '../thinkFilter'
 
 interface ExecuteAction {
   command: string
@@ -942,7 +944,7 @@ After writing the plan file, briefly summarize what you've planned in 1-2 senten
     } else {
       sys += ` You have DIRECT WRITE ACCESS to the user's project files. You are NOT a chatbot — you are an autonomous coding agent that writes files.`
       if (sessionMode === 'agent') {
-        sys += `\n\n[MODE: AGENT]\nIn AGENT mode, when asked to implement changes, you MUST produce file edits using only action blocks like write:, replace:, or execute:. Do NOT answer with plain text suggestions alone.`
+        sys += `\n\n[MODE: AGENT]\nIn AGENT mode, when asked to implement changes, you MUST produce file edits using only action blocks like write:, replace:, or execute:. Do NOT answer with plain text suggestions alone. If the write_file, replace_in_file and run_command tools are available, they do the same as those blocks: use either, never describe the change instead.`
       } else if (sessionMode === 'debug') {
         sys += `\n\n[MODE: DEBUG]\nIn DEBUG mode, analyze logs, diagnose the issue, and provide clear hypotheses. Do NOT make direct file edits unless explicitly instructed.`
       } else if (sessionMode === 'multitask') {
@@ -1181,14 +1183,16 @@ Rules:
 
     const { tools: filteredMcpTools } = filterMcpToolsForIntent(activeMcpTools, latestUserText)
 
-    const ollamaTools = filteredMcpTools.map(t => ({
+    // File and command actions as native tools; models without tool support fall back to the text blocks
+    const nativeTools = rootPath && (activeSession.mode === 'agent' || activeSession.mode === 'multitask') ? NATIVE_TOOLS : []
+    const ollamaTools = [...nativeTools, ...filteredMcpTools.map(t => ({
       type: 'function',
       function: {
         name: `mcp__${t.serverName}__${t.name}`,
         description: t.description,
         parameters: t.inputSchema
       }
-    }))
+    }))]
 
     try {
       const systemPrompt = await buildSystemPrompt(filteredMcpTools)
@@ -1252,6 +1256,7 @@ Rules:
       let assistantText = ''
       const activeIdAtSend = activeId
       let processedUpTo = 0
+      const thinkFilter = createThinkFilter()
       let blocked: string | null = null
       const streamWrites: WriteAction[] = []
       const streamExecutes: ExecuteAction[] = []
@@ -1309,7 +1314,10 @@ Rules:
           }
         }
 
-        const content = getChatContent(json)
+        const raw = getChatContent(json)
+        if (!raw) return
+        // Reasoning inside <think> tags is not part of the answer and never holds actions
+        const content = thinkFilter.push(raw)
         if (!content) return
         assistantText += content
         setSessions(prev => prev.map(s => {
@@ -1330,6 +1338,7 @@ Rules:
           const filePath = block.rawPath ? decodeURIComponent(block.rawPath.trim()) : ''
           const blockContent = block.content
           if (!rootPath) { blocked = blocked ?? 'No project folder is open, so nothing could be written. Open a folder and try again.'; continue }
+          if (type !== 'execute' && escapesProject(filePath)) { blocked = blocked ?? `Refused to write outside the project folder: ${filePath}`; continue }
 
           if (type === 'execute') {
             if (activeSession.mode === 'ask' || activeSession.mode === 'plan') { blocked = blocked ?? `${activeSession.mode === 'plan' ? 'Plan' : 'Ask'} mode does not run commands. Switch to Agent mode to run them.`; continue }
@@ -1485,6 +1494,17 @@ Rules:
         }
       }
 
+      const tail = thinkFilter.flush()
+      if (tail) {
+        assistantText += tail
+        setSessions(prev => prev.map(s => {
+          if (s.id !== activeIdAtSend) return s
+          const msgs = [...s.messages]
+          msgs[msgs.length - 1] = { role: 'assistant', content: assistantText }
+          return { ...s, messages: msgs }
+        }))
+      }
+
       // Some Ollama models emit tool calls as plain-text JSON instead of
       // structured `tool_calls`, often only after the stream finishes.
       if (toolCalls.length === 0) {
@@ -1500,6 +1520,32 @@ Rules:
           })))
           assistantText = ''
         }
+      }
+
+      // File and command tool calls become the same action blocks the model could have written as text
+      if (toolCalls.some(tc => NATIVE_TOOL_NAMES.has(tc?.function?.name))) {
+        const rest: any[] = []
+        for (const tc of toolCalls) {
+          if (!tc || !NATIVE_TOOL_NAMES.has(tc.function?.name)) { if (tc) rest.push(tc); continue }
+          let args: Record<string, unknown> = {}
+          try {
+            const raw = tc.function.arguments
+            args = typeof raw === 'string' ? (raw ? JSON.parse(raw) : {}) : (raw ?? {})
+          } catch {}
+          const target = typeof args.path === 'string' ? args.path.trim() : ''
+          const block = nativeCallToBlock(tc.function.name, args)
+          if (!block) { blocked = blocked ?? `The model called ${tc.function.name} without the arguments it needs, so nothing was changed.`; continue }
+          if (target && escapesProject(target)) { blocked = blocked ?? `Refused to write outside the project folder: ${target}`; continue }
+          assistantText += (assistantText.trim() ? '\n\n' : '') + block + '\n'
+        }
+        toolCalls = rest
+        setSessions(prev => prev.map(s => {
+          if (s.id !== activeIdAtSend) return s
+          const msgs = [...s.messages]
+          msgs[msgs.length - 1] = { role: 'assistant', content: assistantText }
+          return { ...s, messages: msgs }
+        }))
+        await consumeBlocks(true)
       }
 
       if (toolCalls.length > 0) {
@@ -1530,6 +1576,9 @@ Rules:
             role: 'assistant',
             content: assistantText || `Using ${resolvedToolCalls.length} tool${resolvedToolCalls.length === 1 ? '' : 's'}...`,
             tool_calls: resolvedToolCalls,
+            writes: streamWrites.length ? streamWrites : undefined,
+            executes: streamExecutes.length ? streamExecutes.map(e => ({ ...e, status: 'pending' as const })) : undefined,
+            blockedReason: blocked ?? undefined,
             model: currentModel,
             elapsed: Math.round((Date.now() - startTimeRef.current) / 1000)
           }
@@ -1808,6 +1857,7 @@ Rules:
       const type = block.type
       const filePath = block.rawPath ? decodeURIComponent(block.rawPath.trim()) : ''
       const blockContent = block.content
+      if (type !== 'execute' && escapesProject(filePath)) continue
 
       if (type === 'execute') {
         // Block execute in ask and plan modes
