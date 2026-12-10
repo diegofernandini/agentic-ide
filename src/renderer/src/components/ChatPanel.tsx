@@ -18,6 +18,7 @@ import { parsePlainTextToolCalls } from './ollamaToolCallParsing'
 import { NATIVE_TOOLS, NATIVE_TOOL_NAMES, nativeCallToBlock, escapesProject } from '../nativeActions'
 import { createThinkFilter } from '../thinkFilter'
 import { findOrphanCodeBlocks, OrphanBlock } from '../orphanBlocks'
+import { agentCandidates } from '../toolModels'
 
 interface ExecuteAction {
   command: string
@@ -138,6 +139,7 @@ declare global {
       recommendedRouterModel?: string
       }>
       ollamaPullModel?: (modelName: string) => Promise<{ success: boolean; message?: string }>
+      ollamaCapabilities?: (names: string[]) => Promise<Record<string, { tools: boolean; thinking: boolean; size?: string }>>
     }
   }
 }
@@ -1170,8 +1172,13 @@ Rules:
     // Dynamic Model Router & Task Evaluation
     if ((currentModel === 'auto' || !currentModel) && window.api?.modelRouterSelect) {
       try {
-        const fallback = currentModel === 'auto' ? models[0] : currentModel
-        const rec = await window.api.modelRouterSelect(latestUserText, models, fallback)
+        // When the agent has to change files, Auto only considers models that can call tools
+        let candidates = models
+        if ((activeSession.mode === 'agent' || activeSession.mode === 'multitask') && rootPath && window.api.ollamaCapabilities) {
+          try { candidates = agentCandidates(models, await window.api.ollamaCapabilities(models)) } catch {}
+        }
+        const fallback = currentModel === 'auto' ? candidates[0] : currentModel
+        const rec = await window.api.modelRouterSelect(latestUserText, candidates, fallback)
         if (rec) {
           setRouterRec(rec)
           if (currentModel === 'auto' || !currentModel) {
@@ -2450,7 +2457,7 @@ Rules:
               )}
               {m.missedActions && i === messages.length - 1 && !loading && (
                 <div className="notice notice--bad" role="status">
-                  <span>No files were written. The reply has code but no file actions.</span>
+                  <span>No files were written. The reply has code but no file actions.{m.model ? ` ${m.model} did not use the file format; a larger model that supports tools usually does.` : ''}</span>
                   <button className="btn" onClick={retryAsActions}>Retry as file edits</button>
                 </div>
               )}

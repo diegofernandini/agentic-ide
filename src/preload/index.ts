@@ -53,6 +53,7 @@ contextBridge.exposeInMainWorld('api', {
   terminalKill: (id: string) => ipcRenderer.invoke('terminal-kill', id),
   getHistoricalSessions: () => ipcRenderer.invoke('get-historical-sessions'),
   ollamaTags: () => ipcRenderer.invoke('ollama-tags'),
+  ollamaCapabilities: (names: string[]) => ipcRenderer.invoke('ollama-capabilities', names),
   ollamaChat: (payload: object, requestId?: string) => ipcRenderer.invoke('ollama-chat', payload, requestId),
   onOllamaChunk: (requestId: string, cb: (text: string) => void) => {
     const channel = `ollama-chunk-${requestId}`

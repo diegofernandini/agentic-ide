@@ -493,6 +493,45 @@ const a2aManager = new A2AManager(dataDir)
 const mcpHostManager = new McpHostManager(dataDir)
 
 // Ollama proxy — runs in main process (Node.js) to avoid renderer CORS/security restrictions
+// What each installed model can do (tools, reasoning) and how big it is, from Ollama's /api/show
+const ollamaCapabilityCache = new Map<string, { tools: boolean; thinking: boolean; size?: string }>()
+ipcMain.handle('ollama-capabilities', async (_e, names: string[]) => {
+  const result: Record<string, { tools: boolean; thinking: boolean; size?: string }> = {}
+  await Promise.all((names || []).map(name => new Promise<void>(resolve => {
+    const cached = ollamaCapabilityCache.get(name)
+    if (cached) { result[name] = cached; return resolve() }
+    const payload = JSON.stringify({ model: name })
+    const req = http.request({
+      host: '127.0.0.1', port: 11434, path: '/api/show', method: 'POST', timeout: 5000,
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) }
+    }, res => {
+      let body = ''
+      res.on('data', chunk => { body += chunk })
+      res.on('end', () => {
+        try {
+          const data = JSON.parse(body)
+          // Older Ollama versions do not report capabilities: leave those models out as unknown
+          if (Array.isArray(data.capabilities)) {
+            const info = {
+              tools: data.capabilities.includes('tools'),
+              thinking: data.capabilities.includes('thinking'),
+              size: data.details?.parameter_size
+            }
+            ollamaCapabilityCache.set(name, info)
+            result[name] = info
+          }
+        } catch {}
+        resolve()
+      })
+    })
+    req.on('error', () => resolve())
+    req.on('timeout', () => { req.destroy(); resolve() })
+    req.write(payload)
+    req.end()
+  })))
+  return result
+})
+
 ipcMain.handle('ollama-tags', async () => {
   return new Promise<string[]>((resolve) => {
     const req = http.get('http://127.0.0.1:11434/api/tags', { timeout: 5000 }, (res) => {
