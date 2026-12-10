@@ -17,6 +17,7 @@ import { buildMcpToolGuidance } from './mcpToolGuidance'
 import { parsePlainTextToolCalls } from './ollamaToolCallParsing'
 import { NATIVE_TOOLS, NATIVE_TOOL_NAMES, nativeCallToBlock, escapesProject } from '../nativeActions'
 import { createThinkFilter } from '../thinkFilter'
+import { findOrphanCodeBlocks, OrphanBlock } from '../orphanBlocks'
 
 interface ExecuteAction {
   command: string
@@ -33,6 +34,8 @@ interface Message {
   executes?: ExecuteAction[]
   /** Agent mode, but the reply held code and no file actions */
   missedActions?: boolean
+  /** Code blocks of that reply that can be saved as files without asking the model again */
+  orphans?: OrphanBlock[]
   /** Why file actions in the reply were not carried out */
   blockedReason?: string
   elapsed?: number
@@ -1712,6 +1715,7 @@ Rules:
           writes: blocks.writes,
           executes: blocks.executes,
           missedActions: missedActions || undefined,
+          orphans: missedActions ? findOrphanCodeBlocks(assistantText) : undefined,
           blockedReason: blocked ?? undefined,
           elapsed,
           promptTokens,
@@ -1738,6 +1742,38 @@ Rules:
       // An older run must not clear the indicator of a newer one
       if (!stopped()) setLoading(false)
     }
+  }
+
+  // Saves a plain code block of the last reply as a file, through the same cards as any file action
+  async function saveOrphan(index: number, rawPath: string) {
+    const last = messages[messages.length - 1]
+    const orphan = last?.orphans?.[index]
+    const rel = rawPath.trim().replace(/\\/g, '/').replace(/^\//, '')
+    if (!orphan || !rel || !rootPath) return
+    if (escapesProject(rel)) { alert('The path must stay inside the project folder.'); return }
+    const abs = joinPath(rootPath, rel)
+    let prevContent: string | undefined
+    try { prevContent = await window.api.readFile(abs) } catch {}
+    const isNew = (await window.api.fileExists?.(abs)) === false
+    const applied = autopilotRef.current
+    if (applied) {
+      await window.api.writeFile(abs, orphan.content)
+      if (openFile && abs === openFile) onWriteFile(orphan.content)
+      onRefreshTree()
+    }
+    const action: WriteAction = { path: abs, content: orphan.content, accepted: null, prevContent, applied, isNew }
+    setMessages(prev => {
+      const updated = [...prev]
+      const m = updated[updated.length - 1]
+      const rest = (m.orphans ?? []).filter((_, i) => i !== index)
+      updated[updated.length - 1] = {
+        ...m,
+        writes: [...(m.writes ?? []), action],
+        orphans: rest.length ? rest : undefined,
+        missedActions: rest.length ? m.missedActions : undefined,
+      }
+      return updated
+    })
   }
 
   function retryAsActions() {
@@ -2416,6 +2452,25 @@ Rules:
                 <div className="notice notice--bad" role="status">
                   <span>No files were written. The reply has code but no file actions.</span>
                   <button className="btn" onClick={retryAsActions}>Retry as file edits</button>
+                </div>
+              )}
+              {m.orphans && m.orphans.length > 0 && i === messages.length - 1 && !loading && (
+                <div className="orphans">
+                  {m.orphans.map((o, oi) => (
+                    <form
+                      key={`${oi}-${o.suggestedPath}`}
+                      className="orphan-row"
+                      onSubmit={e => {
+                        e.preventDefault()
+                        const data = new FormData(e.currentTarget)
+                        saveOrphan(oi, String(data.get('path') ?? ''))
+                      }}
+                    >
+                      <span className="orphan-meta">{o.lang || 'code'} · {o.content.split('\n').length - 1} lines</span>
+                      <input name="path" className="orphan-path" defaultValue={o.suggestedPath} spellCheck={false} aria-label="File path in the project" />
+                      <button type="submit" className="btn">Save as file</button>
+                    </form>
+                  ))}
                 </div>
               )}
               {m.elapsed ? <div className="msg-elapsed">{m.elapsed.toFixed(1)}s</div> : null}

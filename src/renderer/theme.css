@@ -203,6 +203,10 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .chat-dock > * { flex-shrink: 0; }
 .notice { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; background: var(--float); border: 1px solid var(--edge); border-radius: 10px; }
 .notice--bad { color: var(--bad); }
+.orphans { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.orphan-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; background: var(--float); border: 1px solid var(--edge); border-radius: 10px; }
+.orphan-meta { flex: 1; order: 0; font-size: 11px; color: var(--muted, #8a8f98); text-transform: uppercase; letter-spacing: .04em; }
+.orphan-path { order: 2; flex: 1 0 100%; min-width: 0; padding: 4px 8px; border: 1px solid var(--edge); border-radius: 6px; background: transparent; color: inherit; font: 12px ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
 .card, .composer { background: var(--float); border: 1px solid var(--edge); box-shadow: 0 10px 28px rgba(0,0,0,.18); }
 .card { border-radius: 10px; }
 .card--padded { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; }
