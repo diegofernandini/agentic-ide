@@ -1744,7 +1744,18 @@ Rules:
       }
     } catch (err) {
       // A cancelled request is not an error worth reporting
-      if (!stopped()) setMessages(prev => [...prev, { role: 'assistant', content: `Error: ${String(err)}` }])
+      if (!stopped()) {
+        const text = String((err as any)?.message ?? err)
+        const hint = /timed out/i.test(text)
+          ? `\n\n${currentModel} gave no answer in time. It may be too large for this computer's memory, still loading, or Ollama may be busy with another request. Check \`ollama ps\` in a terminal, try a smaller model, or send again.`
+          : ''
+        const error: Message = { role: 'assistant', content: `Error: ${text}${hint}` }
+        // The empty reply that was waiting for text is replaced by the error instead of staying blank above it
+        setMessages(prev => {
+          const last = prev[prev.length - 1]
+          return last?.role === 'assistant' && !last.content ? [...prev.slice(0, -1), error] : [...prev, error]
+        })
+      }
     } finally {
       // An older run must not clear the indicator of a newer one
       if (!stopped()) setLoading(false)
@@ -2273,20 +2284,22 @@ Rules:
   }
 
   // The time limit counts from the last sign of life, so a long answer that keeps arriving is not cut off
-  async function ollamaChatWithTimeout(chatPayload: any, timeoutMs = 120000, onChunk?: (text: string) => void) {
+  // Before the first chunk the model may still be loading into memory or reading a long prompt, so it gets longer
+  async function ollamaChatWithTimeout(chatPayload: any, timeoutMs = 120000, onChunk?: (text: string) => void, firstChunkMs = 420000) {
     if (!window.api || typeof window.api.ollamaChat !== 'function') return ''
     const request = { id: `chat-${Date.now()}-${Math.random().toString(36).slice(2)}`, controller: new AbortController() }
     requestRef.current = request
     let timer: ReturnType<typeof setTimeout> | undefined
     let rearm = () => {}
+    let limit = firstChunkMs
     const timedOut = new Promise<never>((_, reject) => {
       rearm = () => {
         clearTimeout(timer)
-        timer = setTimeout(() => reject(new Error(`Ollama request timed out after ${Math.round(timeoutMs / 1000)}s`)), timeoutMs)
+        timer = setTimeout(() => reject(new Error(`Ollama request timed out after ${Math.round(limit / 1000)}s`)), limit)
       }
       rearm()
     })
-    const unsubscribe = window.api.onOllamaChunk?.(request.id, text => { rearm(); onChunk?.(text) })
+    const unsubscribe = window.api.onOllamaChunk?.(request.id, text => { limit = timeoutMs; rearm(); onChunk?.(text) })
     try {
       return await Promise.race([
         window.api.ollamaChat(chatPayload, request.id),
