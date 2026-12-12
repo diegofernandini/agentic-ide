@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-
-const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+import { shouldReduceMotion } from './settings'
 
 /**
  * Reveals `text` gradually while `live`. Text that is already complete when it first appears
@@ -8,7 +7,7 @@ const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: redu
  * the reveal speeds up so it never falls far behind.
  */
 export function useTypewriter(text: string, live: boolean): string {
-  const [shown, setShown] = useState(() => (live && !reducedMotion() ? 0 : text.length))
+  const [shown, setShown] = useState(() => (live && !shouldReduceMotion() ? 0 : text.length))
   const shownRef = useRef(shown)
   shownRef.current = shown
   const textRef = useRef(text)

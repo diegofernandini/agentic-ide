@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { SPINNERS, SpinnerId, spinnerFrames } from '../spinners'
+import { shouldReduceMotion } from '../settings'
 
 /** A loader made of Braille dot characters. Shows its first frame still when motion is reduced. */
 export default function DotSpinner({ id, label }: { id: SpinnerId; label?: string }) {
@@ -9,9 +10,28 @@ export default function DotSpinner({ id, label }: { id: SpinnerId; label?: strin
 
   useEffect(() => {
     setIndex(0)
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
-    const timer = window.setInterval(() => setIndex(i => (i + 1) % frames.length), interval)
-    return () => window.clearInterval(timer)
+    const motionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    let timer: number | undefined
+
+    const start = () => {
+      window.clearInterval(timer)
+      if (shouldReduceMotion()) return
+      timer = window.setInterval(() => setIndex(i => (i + 1) % frames.length), interval)
+    }
+
+    const onMotionPreference = () => {
+      setIndex(0)
+      start()
+    }
+
+    start()
+    motionQuery?.addEventListener('change', onMotionPreference)
+    window.addEventListener('motionpreferencechange', onMotionPreference)
+    return () => {
+      window.clearInterval(timer)
+      motionQuery?.removeEventListener('change', onMotionPreference)
+      window.removeEventListener('motionpreferencechange', onMotionPreference)
+    }
   }, [frames, interval])
 
   return (

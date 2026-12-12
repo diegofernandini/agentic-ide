@@ -7,7 +7,7 @@ import DotSpinner from './DotSpinner'
 import { SPINNERS, SpinnerId } from '../spinners'
 import {
   MAX_AGENT_ITERATIONS, useMaxIterations, useMcpApproval, useStartPermission, useAllowedCommands,
-  useTypewriterSetting, useTypingCaretSetting, useThinkingStyle, listCloudConsents, revokeCloudConsent, useSettingsVersion,
+  useTypewriterSetting, useTypingCaretSetting, useThinkingStyle, useMotionPreference, listCloudConsents, revokeCloudConsent, useSettingsVersion,
 } from '../settings'
 
 export type SettingsSection = 'appearance' | 'agent' | 'tools' | 'layout'
@@ -99,6 +99,7 @@ function Appearance(p: SettingsProps) {
   const [typewriter, setTypewriter] = useTypewriterSetting()
   const [thinking, setThinking] = useThinkingStyle()
   const [caret, setCaret] = useTypingCaretSetting()
+  const [motion, setMotion] = useMotionPreference()
   return (
     <>
       <Field title="Theme" hint="System follows your operating system.">
@@ -112,6 +113,11 @@ function Appearance(p: SettingsProps) {
       <Field title="Background" hint={p.hasMaterial ? 'Desktop glass lets your real desktop show through where the system supports it.' : 'Desktop glass is not available on this system.'}>
         <Segmented label="Background" value={p.backdrop} onChange={p.onBackdrop} options={[
           { id: 'app', label: 'Built-in' }, { id: 'desktop', label: 'Desktop glass', disabled: !p.hasMaterial },
+        ]} />
+      </Field>
+      <Field title="Motion" hint="System follows your operating system's reduced-motion preference.">
+        <Segmented label="Motion" value={motion} onChange={setMotion} options={[
+          { id: 'system', label: 'System' }, { id: 'on', label: 'Always on' }, { id: 'reduced', label: 'Reduced' },
         ]} />
       </Field>
       <Field title="Thinking animation" hint="The loader shown while the model is working.">

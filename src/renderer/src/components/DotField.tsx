@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { shouldReduceMotion } from '../settings'
 
 const CELL = 6        // grid size in px
 const HEIGHT = 340    // matches the area the old dot texture covered
@@ -28,7 +29,8 @@ export default function DotField() {
     const canvas = ref.current
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx) return
-    const reduced = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const motionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    let reduced = shouldReduceMotion()
     let width = 0
     let colors = { dim: '#c0c0c8', bright: '#ff6b4a', light: false }
     let timer = 0
@@ -92,8 +94,14 @@ export default function DotField() {
 
     const start = () => {
       window.clearInterval(timer)
+      reduced = shouldReduceMotion()
       if (reduced || document.hidden) return
       timer = window.setInterval(() => draw(performance.now()), STEP_MS)
+    }
+
+    const onMotionPreference = () => {
+      start()
+      if (reduced) draw(performance.now())
     }
 
     readColors()
@@ -104,11 +112,15 @@ export default function DotField() {
     const onTheme = () => { readColors(); draw(performance.now()) }
     window.addEventListener('themechange', onTheme)
     document.addEventListener('visibilitychange', start)
+    motionQuery?.addEventListener('change', onMotionPreference)
+    window.addEventListener('motionpreferencechange', onMotionPreference)
     return () => {
       window.clearInterval(timer)
       observer.disconnect()
       window.removeEventListener('themechange', onTheme)
       document.removeEventListener('visibilitychange', start)
+      motionQuery?.removeEventListener('change', onMotionPreference)
+      window.removeEventListener('motionpreferencechange', onMotionPreference)
     }
   }, [])
 

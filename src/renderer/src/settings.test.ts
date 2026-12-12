@@ -1,5 +1,30 @@
-import { describe, it, expect } from 'vitest'
-import { parseIterations, parseAllowedCommands, DEFAULT_MAX_AGENT_ITERATIONS } from './settings'
+import { describe, it, expect, vi } from 'vitest'
+import { parseIterations, parseAllowedCommands, parseMotionPreference, shouldReduceMotion, writeSetting, DEFAULT_MAX_AGENT_ITERATIONS } from './settings'
+
+describe('parseMotionPreference', () => {
+  it('accepts supported preferences and defaults invalid values to system', () => {
+    expect(parseMotionPreference('on')).toBe('on')
+    expect(parseMotionPreference('reduced')).toBe('reduced')
+    expect(parseMotionPreference('system')).toBe('system')
+    expect(parseMotionPreference(null)).toBe('system')
+    expect(parseMotionPreference('invalid')).toBe('system')
+  })
+
+  it('lets Always on override the system reduced-motion preference', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    try {
+      localStorage.removeItem('motionPreference')
+      expect(shouldReduceMotion()).toBe(true)
+      writeSetting('motionPreference', 'on')
+      expect(shouldReduceMotion()).toBe(false)
+      expect(document.documentElement.dataset.motionPreference).toBe('on')
+    } finally {
+      vi.unstubAllGlobals()
+      localStorage.removeItem('motionPreference')
+      delete document.documentElement.dataset.motionPreference
+    }
+  })
+})
 
 describe('parseIterations', () => {
   it('accepts whole numbers from 1 to 100', () => {

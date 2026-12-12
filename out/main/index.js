@@ -22,6 +22,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   mod
 ));
 const electron = require("electron");
+const os = require("os");
 const fs = require("fs");
 const path = require("path");
 const child_process = require("child_process");
@@ -32,7 +33,6 @@ const https = require("https");
 const url = require("url");
 const events = require("events");
 const pty = require("node-pty");
-const os = require("os");
 function _interopNamespaceDefault(e) {
   const n = Object.create(null, { [Symbol.toStringTag]: { value: "Module" } });
   if (e) {
@@ -49,13 +49,13 @@ function _interopNamespaceDefault(e) {
   n.default = e;
   return Object.freeze(n);
 }
+const os__namespace = /* @__PURE__ */ _interopNamespaceDefault(os);
 const fs__namespace = /* @__PURE__ */ _interopNamespaceDefault(fs);
 const path__namespace = /* @__PURE__ */ _interopNamespaceDefault(path);
 const http__namespace = /* @__PURE__ */ _interopNamespaceDefault(http);
 const readline__namespace = /* @__PURE__ */ _interopNamespaceDefault(readline);
 const https__namespace = /* @__PURE__ */ _interopNamespaceDefault(https);
 const pty__namespace = /* @__PURE__ */ _interopNamespaceDefault(pty);
-const os__namespace = /* @__PURE__ */ _interopNamespaceDefault(os);
 class StdioMcpClient {
   constructor(name, command, args, envVariables, getWorkspaceRoot) {
     this.name = name;
@@ -2014,6 +2014,59 @@ class McpHostManager extends events.EventEmitter {
     return this.server.getStatus();
   }
 }
+const ROLES = /* @__PURE__ */ new Set(["undo", "redo", "cut", "copy", "paste", "selectAll"]);
+const text = (value) => typeof value === "string" ? value.slice(0, 80) : "";
+function buildMenuTemplate(menus, run) {
+  const list = Array.isArray(menus) ? menus.slice(0, 12) : [];
+  return [
+    { role: "appMenu" },
+    ...list.map((menu) => ({
+      label: text(menu.label),
+      submenu: (Array.isArray(menu.items) ? menu.items.slice(0, 40) : []).map((item) => {
+        if (item.separator) return { type: "separator" };
+        if (typeof item.role === "string" && ROLES.has(item.role)) return { role: item.role, label: text(item.label) };
+        const key = /^Ctrl\+((?:Shift\+)?[A-Za-z0-9`,])$/.exec(typeof item.hint === "string" ? item.hint : "");
+        const id = text(item.id);
+        return {
+          label: text(item.label),
+          enabled: !item.disabled,
+          ...item.checked !== void 0 ? { type: "checkbox", checked: !!item.checked } : {},
+          ...key ? { accelerator: `CmdOrCtrl+${key[1]}`, registerAccelerator: false } : {},
+          click: () => run(id)
+        };
+      })
+    })),
+    { role: "windowMenu" }
+  ];
+}
+function parseWslList(output) {
+  return output.toString("utf16le").split(/\r?\n/).map((line) => line.replace(/[\u0000\ufeff]/g, "").trim()).filter((name) => name && !name.startsWith("docker-desktop"));
+}
+function listShellProfiles({ platform, env, exists, wslDistros = [], etcShells = "" }) {
+  if (platform !== "win32") {
+    const seen = /* @__PURE__ */ new Set();
+    return etcShells.split("\n").map((line) => line.trim()).filter((line) => line.startsWith("/") && exists(line)).flatMap((path$1) => {
+      const name = path.posix.basename(path$1);
+      if (seen.has(name) || ["nologin", "false", "git-shell"].includes(name)) return [];
+      seen.add(name);
+      return [{ id: name, label: name, path: path$1, args: [] }];
+    });
+  }
+  const root = env.SystemRoot || "C:\\Windows";
+  const programs = [env.ProgramFiles, env["ProgramFiles(x86)"], env.LOCALAPPDATA && path.win32.join(env.LOCALAPPDATA, "Programs")].filter((dir) => !!dir);
+  const find = (...candidates) => candidates.find(exists);
+  const profiles = [];
+  const add = (id, label, path2, args = []) => {
+    if (path2) profiles.push({ id, label, path: path2, args });
+  };
+  add("powershell", "PowerShell", find(path.win32.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")));
+  add("pwsh", "PowerShell 7", find(...programs.map((dir) => path.win32.join(dir, "PowerShell", "7", "pwsh.exe"))));
+  add("git-bash", "Git Bash", find(...programs.map((dir) => path.win32.join(dir, "Git", "bin", "bash.exe"))), ["--login", "-i"]);
+  add("cmd", "Command Prompt", find(path.win32.join(root, "System32", "cmd.exe")));
+  const wsl = find(path.win32.join(root, "System32", "wsl.exe"));
+  for (const name of wslDistros) add(`wsl:${name}`, `${name} (WSL)`, wsl, ["-d", name]);
+  return profiles;
+}
 const appSupportDir$1 = path__namespace.dirname(electron.app.getPath("userData"));
 const dataDir$1 = path__namespace.join(appSupportDir$1, "agentic-ide");
 const memoryDir = path__namespace.join(dataDir$1, "memory");
@@ -2049,8 +2102,8 @@ async function query(q, scope, limit = 5) {
     return candidates.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
   }
   const tokens = q.toLowerCase().split(/\W+/).filter(Boolean);
-  function score(text) {
-    const t = text.toLowerCase();
+  function score(text2) {
+    const t = text2.toLowerCase();
     let s = 0;
     for (const tok of tokens) if (t.includes(tok)) s += 1;
     return s;
@@ -2073,11 +2126,48 @@ async function logActivity(type, details) {
   } catch {
   }
 }
+function titleBarOverlay(dark) {
+  return { color: "#00000000", symbolColor: dark ? "#f1f1f3" : "#151519", height: 35 };
+}
+electron.ipcMain.handle("set-theme", (event, preference, theme) => {
+  electron.nativeTheme.themeSource = preference;
+  if (process.platform === "win32") {
+    electron.BrowserWindow.fromWebContents(event.sender)?.setTitleBarOverlay(titleBarOverlay(theme === "dark"));
+  }
+});
+electron.ipcMain.handle("edit-command", (event, command) => {
+  if (command === "cut") event.sender.cut();
+  else if (command === "copy") event.sender.copy();
+  else event.sender.paste();
+});
+electron.ipcMain.handle("set-app-menu", (event, menus) => {
+  if (process.platform !== "darwin") return;
+  const sender = event.sender;
+  const template = buildMenuTemplate(menus, (id) => {
+    if (!sender.isDestroyed()) sender.send("menu-run", id);
+  });
+  electron.Menu.setApplicationMenu(electron.Menu.buildFromTemplate(template));
+});
 function createWindow() {
+  const isMac = process.platform === "darwin";
+  const isWindows = process.platform === "win32";
+  const hasAcrylic = isWindows && Number(os.release().split(".")[2]) >= 22621;
   const win = new electron.BrowserWindow({
     width: 1400,
     height: 900,
-    titleBarStyle: "hiddenInset",
+    minWidth: 1e3,
+    minHeight: 600,
+    ...isMac ? {
+      titleBarStyle: "hiddenInset",
+      vibrancy: "under-window",
+      visualEffectState: "active",
+      backgroundColor: "#00000000"
+    } : {},
+    ...isWindows ? {
+      titleBarStyle: "hidden",
+      titleBarOverlay: titleBarOverlay(electron.nativeTheme.shouldUseDarkColors)
+    } : {},
+    ...hasAcrylic ? { backgroundMaterial: "acrylic", backgroundColor: "#00000000" } : {},
     webPreferences: {
       preload: path.join(__dirname, "../preload/index.js"),
       contextIsolation: true,
@@ -2091,6 +2181,14 @@ function createWindow() {
     win.loadURL(process.env["ELECTRON_RENDERER_URL"]);
   } else {
     win.loadFile(path.join(__dirname, "../renderer/index.html"));
+  }
+  if (hasAcrylic) {
+    win.webContents.once("did-finish-load", () => {
+      win.setBackgroundMaterial("acrylic");
+      const [width, height] = win.getSize();
+      win.setSize(width, height + 1);
+      win.setSize(width, height);
+    });
   }
 }
 electron.app.whenReady().then(() => {
@@ -2181,6 +2279,7 @@ electron.ipcMain.handle("write-file", async (_e, filePath, content) => {
   await logActivity("file-write", { path: filePath, length: content.length });
   return true;
 });
+electron.ipcMain.handle("file-exists", async (_e, p) => fs__namespace.existsSync(p));
 electron.ipcMain.handle("delete-file", async (_e, p) => {
   try {
     await fs__namespace.promises.rm(p, { recursive: true, force: true });
@@ -2451,6 +2550,55 @@ const sessionsPath = path__namespace.join(dataDir, "sessions.json");
 const mcpManager = new McpManager(dataDir);
 const a2aManager = new A2AManager(dataDir);
 const mcpHostManager = new McpHostManager(dataDir);
+const ollamaCapabilityCache = /* @__PURE__ */ new Map();
+electron.ipcMain.handle("ollama-capabilities", async (_e, names) => {
+  const result = {};
+  await Promise.all((names || []).map((name) => new Promise((resolve) => {
+    const cached = ollamaCapabilityCache.get(name);
+    if (cached) {
+      result[name] = cached;
+      return resolve();
+    }
+    const payload = JSON.stringify({ model: name });
+    const req = http__namespace.request({
+      host: "127.0.0.1",
+      port: 11434,
+      path: "/api/show",
+      method: "POST",
+      timeout: 5e3,
+      headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(payload) }
+    }, (res) => {
+      let body = "";
+      res.on("data", (chunk) => {
+        body += chunk;
+      });
+      res.on("end", () => {
+        try {
+          const data = JSON.parse(body);
+          if (Array.isArray(data.capabilities)) {
+            const info = {
+              tools: data.capabilities.includes("tools"),
+              thinking: data.capabilities.includes("thinking"),
+              size: data.details?.parameter_size
+            };
+            ollamaCapabilityCache.set(name, info);
+            result[name] = info;
+          }
+        } catch {
+        }
+        resolve();
+      });
+    });
+    req.on("error", () => resolve());
+    req.on("timeout", () => {
+      req.destroy();
+      resolve();
+    });
+    req.write(payload);
+    req.end();
+  })));
+  return result;
+});
 electron.ipcMain.handle("ollama-tags", async () => {
   return new Promise((resolve) => {
     const req = http__namespace.get("http://127.0.0.1:11434/api/tags", { timeout: 5e3 }, (res) => {
@@ -2475,7 +2623,7 @@ electron.ipcMain.handle("ollama-tags", async () => {
     });
   });
 });
-function performOllamaChat(payload) {
+function performOllamaChat(payload, signal, onChunk) {
   return new Promise((resolve, reject) => {
     let body;
     try {
@@ -2504,13 +2652,16 @@ function performOllamaChat(payload) {
         "Content-Type": "application/json",
         "Content-Length": Buffer.byteLength(body)
       },
+      signal,
       timeout: 6e5
       // 10 minutes
     };
     const req = http__namespace.request(options, (res) => {
       let data = "";
+      res.setEncoding("utf8");
       res.on("data", (chunk) => {
         data += chunk;
+        if (res.statusCode === 200) onChunk?.(chunk);
       });
       res.on("end", () => resolve({ statusCode: res.statusCode || 200, data }));
     });
@@ -2523,10 +2674,19 @@ function performOllamaChat(payload) {
     req.end();
   });
 }
-electron.ipcMain.handle("ollama-chat", async (_e, payload) => {
+const chatRequests = /* @__PURE__ */ new Map();
+electron.ipcMain.handle("ollama-cancel", (_e, requestId) => {
+  chatRequests.get(requestId)?.abort();
+});
+electron.ipcMain.handle("ollama-chat", async (event, payload, requestId) => {
+  const controller = new AbortController();
+  if (requestId) chatRequests.set(requestId, controller);
   if (payload?.model) mcpHostManager.setActiveModel(payload.model);
   try {
-    let result = await performOllamaChat(payload);
+    const onChunk = (text2) => {
+      if (requestId && !event.sender.isDestroyed()) event.sender.send(`ollama-chunk-${requestId}`, text2);
+    };
+    let result = await performOllamaChat(payload, controller.signal, onChunk);
     if (result.statusCode === 400 && payload && payload.tools) {
       const shouldRetry = (() => {
         try {
@@ -2544,7 +2704,7 @@ electron.ipcMain.handle("ollama-chat", async (_e, payload) => {
         fs__namespace.promises.appendFile(logPath, `[RETRY without tools at ${(/* @__PURE__ */ new Date()).toISOString()}] original error: ${result.data.slice(0, 200)}
 `).catch(() => {
         });
-        result = await performOllamaChat(fallbackPayload);
+        result = await performOllamaChat(fallbackPayload, controller.signal, onChunk);
       }
     }
     if (result.statusCode >= 400) {
@@ -2553,6 +2713,8 @@ electron.ipcMain.handle("ollama-chat", async (_e, payload) => {
     return result.data;
   } catch (err) {
     throw new Error(err.message || String(err));
+  } finally {
+    if (requestId) chatRequests.delete(requestId);
   }
 });
 electron.ipcMain.handle("memory-store", async (_e, item) => {
@@ -2628,13 +2790,13 @@ electron.ipcMain.handle("list-backups", async () => {
                 const userMsgs = activeSess.messages.filter((m) => m.role === "user");
                 const lastUserMsg = userMsgs[userMsgs.length - 1];
                 if (lastUserMsg && lastUserMsg.content) {
-                  const text = lastUserMsg.content.trim().replace(/\s+/g, " ");
-                  const preview = text.length > 30 ? text.slice(0, 30) + "..." : text;
+                  const text2 = lastUserMsg.content.trim().replace(/\s+/g, " ");
+                  const preview = text2.length > 30 ? text2.slice(0, 30) + "..." : text2;
                   summary = `Prompt: "${preview}"`;
                 } else {
                   const lastMsg = activeSess.messages[activeSess.messages.length - 1];
-                  const text = (lastMsg.content || "").trim().replace(/\s+/g, " ");
-                  const preview = text.length > 30 ? text.slice(0, 30) + "..." : text;
+                  const text2 = (lastMsg.content || "").trim().replace(/\s+/g, " ");
+                  const preview = text2.length > 30 ? text2.slice(0, 30) + "..." : text2;
                   summary = `Msg: "${preview}"`;
                 }
               } else {
@@ -2700,9 +2862,31 @@ electron.ipcMain.handle("save-sessions", async (_e, data) => {
   }
 });
 const terminals = /* @__PURE__ */ new Map();
-electron.ipcMain.handle("terminal-create", (_e, id, cwd) => {
-  const shell = process.env.SHELL || (os__namespace.platform() === "win32" ? "cmd.exe" : "bash");
-  const term = pty__namespace.spawn(shell, [], {
+let shellProfiles = null;
+function getShellProfiles() {
+  return shellProfiles ??= (async () => {
+    let wslDistros = [];
+    let etcShells = "";
+    if (process.platform === "win32") {
+      try {
+        const { stdout } = await execFileAsync("wsl.exe", ["-l", "-q"], { encoding: "buffer", timeout: 3e3 });
+        wslDistros = parseWslList(stdout);
+      } catch {
+      }
+    } else {
+      try {
+        etcShells = await fs__namespace.promises.readFile("/etc/shells", "utf-8");
+      } catch {
+      }
+    }
+    return listShellProfiles({ platform: process.platform, env: process.env, exists: fs__namespace.existsSync, wslDistros, etcShells });
+  })();
+}
+electron.ipcMain.handle("terminal-profiles", async () => (await getShellProfiles()).map(({ id, label }) => ({ id, label })));
+electron.ipcMain.handle("terminal-create", async (_e, id, cwd, profileId) => {
+  const profile = profileId ? (await getShellProfiles()).find((p) => p.id === profileId) : void 0;
+  const shell = profile?.path || process.env.SHELL || (os__namespace.platform() === "win32" ? "powershell.exe" : "bash");
+  const term = pty__namespace.spawn(shell, profile?.args ?? [], {
     name: "xterm-256color",
     cols: 80,
     rows: 24,
@@ -2710,6 +2894,7 @@ electron.ipcMain.handle("terminal-create", (_e, id, cwd) => {
     env: process.env
   });
   terminals.set(id, term);
+  const shellName = profile?.label ?? path__namespace.basename(shell).replace(/\.exe$/i, "");
   term.onData((data) => {
     electron.BrowserWindow.getAllWindows()[0]?.webContents.send(`terminal-data-${id}`, data);
   });
@@ -2717,7 +2902,7 @@ electron.ipcMain.handle("terminal-create", (_e, id, cwd) => {
     terminals.delete(id);
     electron.BrowserWindow.getAllWindows()[0]?.webContents.send(`terminal-exit-${id}`);
   });
-  return id;
+  return shellName;
 });
 electron.ipcMain.handle("terminal-write", (_e, id, data) => {
   terminals.get(id)?.write(data);

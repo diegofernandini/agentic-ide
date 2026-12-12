@@ -180,7 +180,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
 /* ── Chat ── */
 .chat-panel { position: relative; isolation: isolate; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--glass); }
 /* Moving dot matrix at the bottom, behind the composer and cards */
-.dot-field { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 340px; z-index: -1; pointer-events: none; }
+.dot-field { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 340px; z-index: 0; pointer-events: none; }
+.chat-header, .chat-messages, .chat-dock { position: relative; z-index: 1; }
 .chat-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .chat-title input { background: var(--chip); border: 1px solid var(--edge); border-radius: 4px; padding: 0 4px; }
 
@@ -276,7 +277,8 @@ button.history-entry.is-active { background: var(--sel); }
 .history-empty { padding: 20px; text-align: center; color: var(--muted); }
 .history-footer { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); color: var(--muted); }
 
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: .01ms !important; } }
+@media (prefers-reduced-motion: reduce) { html:not([data-motion-preference='on']) * { transition: none !important; animation-duration: .01ms !important; } }
+html[data-motion-preference='reduced'] * { transition: none !important; animation-duration: .01ms !important; }
 
 /* The terminal sets these inline or in its own stylesheet */
 .terminal-xterm .xterm .xterm-viewport { background-color: transparent !important; }
@@ -386,4 +388,5 @@ html, body, #root, .app { overflow: clip; }
 .type-caret-row { height: 16px; margin-top: -2px; }
 .type-caret { display: inline-block; width: 7px; height: 14px; border-radius: 1px; background: var(--accent); animation: caret-blink 1s steps(1) infinite; }
 @keyframes caret-blink { 50% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .type-caret { animation: none; } }
+@media (prefers-reduced-motion: reduce) { html:not([data-motion-preference='on']) .type-caret { animation: none; } }
+html[data-motion-preference='reduced'] .type-caret { animation: none; }

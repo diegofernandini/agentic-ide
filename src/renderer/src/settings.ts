@@ -6,6 +6,10 @@ import { SPINNERS, SpinnerId } from './spinners'
  * Writing one notifies all listeners, so the settings window and the chat stay in step.
  */
 const EVENT = 'settingschange'
+const MOTION_EVENT = 'motionpreferencechange'
+const MOTION_KEY = 'motionPreference'
+
+export type MotionPreference = 'system' | 'on' | 'reduced'
 
 const readRaw = (key: string): string | null => {
   try { return localStorage.getItem(key) } catch { return null }
@@ -16,6 +20,10 @@ export function writeSetting(key: string, value: string | null) {
     if (value === null) localStorage.removeItem(key)
     else localStorage.setItem(key, value)
   } catch {}
+  if (key === MOTION_KEY) {
+    applyMotionPreference()
+    window.dispatchEvent(new Event(MOTION_EVENT))
+  }
   window.dispatchEvent(new Event(EVENT))
 }
 
@@ -30,6 +38,31 @@ function subscribe(callback: () => void) {
 
 function useRaw(key: string): string | null {
   return useSyncExternalStore(subscribe, () => readRaw(key), () => null)
+}
+
+export function parseMotionPreference(raw: string | null): MotionPreference {
+  return raw === 'on' || raw === 'reduced' ? raw : 'system'
+}
+
+export function readMotionPreference(): MotionPreference {
+  return parseMotionPreference(readRaw(MOTION_KEY))
+}
+
+export function applyMotionPreference() {
+  document.documentElement.dataset.motionPreference = readMotionPreference()
+}
+
+export function shouldReduceMotion(): boolean {
+  const preference = readMotionPreference()
+  return preference === 'reduced' || (
+    preference === 'system' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  )
+}
+
+export function useMotionPreference() {
+  const raw = useRaw(MOTION_KEY)
+  const set = useCallback((value: MotionPreference) => writeSetting(MOTION_KEY, value), [])
+  return [parseMotionPreference(raw), set] as const
 }
 
 // ── Agent ────────────────────────────────────────────────────────────────────

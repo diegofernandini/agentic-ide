@@ -1,4 +1,5 @@
 "use strict";
+const os = require("os");
 const electron = require("electron");
 electron.contextBridge.exposeInMainWorld("api", {
   openFolder: () => electron.ipcRenderer.invoke("open-folder"),
@@ -7,6 +8,7 @@ electron.contextBridge.exposeInMainWorld("api", {
   writeFile: (p, content) => electron.ipcRenderer.invoke("write-file", p, content),
   saveDialog: (defaultPath, content) => electron.ipcRenderer.invoke("save-dialog", defaultPath, content),
   listFiles: (p) => electron.ipcRenderer.invoke("list-files", p),
+  fileExists: (p) => electron.ipcRenderer.invoke("file-exists", p),
   deleteFile: (p) => electron.ipcRenderer.invoke("delete-file", p),
   renameFile: (oldP, newP) => electron.ipcRenderer.invoke("rename-file", oldP, newP),
   showContextMenu: (p, isDir) => electron.ipcRenderer.invoke("show-context-menu", p, isDir),
@@ -32,13 +34,38 @@ electron.contextBridge.exposeInMainWorld("api", {
   listBackups: () => electron.ipcRenderer.invoke("list-backups"),
   restoreBackup: (name) => electron.ipcRenderer.invoke("restore-backup", name),
   execCommand: (cwd, command) => electron.ipcRenderer.invoke("exec-command", cwd, command),
-  terminalCreate: (id, cwd) => electron.ipcRenderer.invoke("terminal-create", id, cwd),
+  platform: {
+    os: process.platform,
+    material: process.platform === "darwin" || process.platform === "win32" && Number(os.release().split(".")[2]) >= 22621
+  },
+  setTheme: (preference, theme) => electron.ipcRenderer.invoke("set-theme", preference, theme),
+  setAppMenu: (menus) => electron.ipcRenderer.invoke("set-app-menu", menus),
+  onMenuRun: (cb) => {
+    const listener = (_e, id) => cb(id);
+    electron.ipcRenderer.on("menu-run", listener);
+    return () => {
+      electron.ipcRenderer.removeListener("menu-run", listener);
+    };
+  },
+  editCommand: (command) => electron.ipcRenderer.invoke("edit-command", command),
+  terminalCreate: (id, cwd, profile) => electron.ipcRenderer.invoke("terminal-create", id, cwd, profile),
+  terminalProfiles: () => electron.ipcRenderer.invoke("terminal-profiles"),
   terminalWrite: (id, data) => electron.ipcRenderer.invoke("terminal-write", id, data),
   terminalResize: (id, cols, rows) => electron.ipcRenderer.invoke("terminal-resize", id, cols, rows),
   terminalKill: (id) => electron.ipcRenderer.invoke("terminal-kill", id),
   getHistoricalSessions: () => electron.ipcRenderer.invoke("get-historical-sessions"),
   ollamaTags: () => electron.ipcRenderer.invoke("ollama-tags"),
-  ollamaChat: (payload) => electron.ipcRenderer.invoke("ollama-chat", payload),
+  ollamaCapabilities: (names) => electron.ipcRenderer.invoke("ollama-capabilities", names),
+  ollamaChat: (payload, requestId) => electron.ipcRenderer.invoke("ollama-chat", payload, requestId),
+  onOllamaChunk: (requestId, cb) => {
+    const channel = `ollama-chunk-${requestId}`;
+    const listener = (_e, text) => cb(text);
+    electron.ipcRenderer.on(channel, listener);
+    return () => {
+      electron.ipcRenderer.removeListener(channel, listener);
+    };
+  },
+  ollamaCancel: (requestId) => electron.ipcRenderer.invoke("ollama-cancel", requestId),
   mcpGetConfig: () => electron.ipcRenderer.invoke("mcp-get-config"),
   mcpSaveConfig: (config) => electron.ipcRenderer.invoke("mcp-save-config", config),
   mcpGetServers: () => electron.ipcRenderer.invoke("mcp-get-servers"),
